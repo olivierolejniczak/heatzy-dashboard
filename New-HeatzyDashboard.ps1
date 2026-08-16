@@ -447,11 +447,19 @@ function loadCred(){try{const r=localStorage.getItem(LSR)==='1';document.getElem
 function saveCred(){try{const r=document.getElementById('chk-remember').checked;localStorage.setItem(LSR,r?'1':'0');if(r){localStorage.setItem(LSE,document.getElementById('inp-email').value.trim());localStorage.setItem(LSP,document.getElementById('inp-pass').value);}else{localStorage.removeItem(LSE);localStorage.removeItem(LSP);}}catch(e){}}
 
 // ── Log fichier ──────────────────────────────────────────────────────────────
-async function openFilePicker(){try{if(!window.showOpenFilePicker){loadFallback();return;}const[fh]=await window.showOpenFilePicker({types:[{description:'Heatzy JSON',accept:{'application/json':['.json']}}],multiple:false});fileHandle=fh;await readLog();}catch(e){if(e.name!=='AbortError')setStatus('Erreur ouverture:'+e.message,'error');}}
+async function openFilePicker(){try{if(!window.showOpenFilePicker){await loadFallback();return;}const[fh]=await window.showOpenFilePicker({types:[{description:'Heatzy JSON',accept:{'application/json':['.json']}}],multiple:false});fileHandle=fh;await readLog();}catch(e){if(e.name!=='AbortError')setStatus('Erreur ouverture:'+e.message,'error');}}
 async function readLog(){if(!fileHandle)return;try{const f=await fileHandle.getFile();logEntries=JSON.parse(await f.text())||[];purge();rebuildHistory();updateLogInfo();}catch(e){setStatus('Erreur lecture:'+e.message,'error');}}
-async function writeLog(){if(!fileHandle){saveFallback();return;}try{const w=await fileHandle.createWritable();await w.write(JSON.stringify(logEntries));await w.close();}catch(e){saveFallback();}}
-function loadFallback(){try{const r=localStorage.getItem(LSL);if(r){logEntries=JSON.parse(r);purge();rebuildHistory();updateLogInfo();}}catch(e){}}
-function saveFallback(){try{localStorage.setItem(LSL,JSON.stringify(logEntries));}catch(e){if(logEntries.length>1000){logEntries=logEntries.slice(-1000);try{localStorage.setItem(LSL,JSON.stringify(logEntries));}catch(e2){}}}}
+async function writeLog(){if(!fileHandle){await saveFallback();return;}try{const w=await fileHandle.createWritable();await w.write(JSON.stringify(logEntries));await w.close();}catch(e){await saveFallback();}}
+// ── IndexedDB (repli quand pas de File System Access API) ──────────────────
+// Remplace localStorage : pas de limite ~5Mo, pas besoin de tronquer l'historique.
+const IDB_NAME='heatzy-db',IDB_STORE='kv',IDB_KEY='log';
+function idbOpen(){return new Promise((res,rej)=>{const rq=indexedDB.open(IDB_NAME,1);rq.onupgradeneeded=()=>rq.result.createObjectStore(IDB_STORE);rq.onsuccess=()=>res(rq.result);rq.onerror=()=>rej(rq.error);});}
+async function idbGet(k){try{const db=await idbOpen();return await new Promise((res,rej)=>{const rq=db.transaction(IDB_STORE,'readonly').objectStore(IDB_STORE).get(k);rq.onsuccess=()=>res(rq.result);rq.onerror=()=>rej(rq.error);});}catch(e){return undefined;}}
+async function idbSet(k,v){try{const db=await idbOpen();await new Promise((res,rej)=>{const rq=db.transaction(IDB_STORE,'readwrite').objectStore(IDB_STORE).put(v,k);rq.onsuccess=()=>res();rq.onerror=()=>rej(rq.error);});}catch(e){}}
+async function idbDel(k){try{const db=await idbOpen();await new Promise((res,rej)=>{const rq=db.transaction(IDB_STORE,'readwrite').objectStore(IDB_STORE).delete(k);rq.onsuccess=()=>res();rq.onerror=()=>rej(rq.error);});}catch(e){}}
+async function migrateLegacyLocalStorage(){try{const r=localStorage.getItem(LSL);if(!r)return;logEntries=JSON.parse(r)||[];purge();await idbSet(IDB_KEY,logEntries);localStorage.removeItem(LSL);rebuildHistory();updateLogInfo();}catch(e){}}
+async function loadFallback(){const r=await idbGet(IDB_KEY);if(r&&r.length){logEntries=r;purge();rebuildHistory();updateLogInfo();}else{await migrateLegacyLocalStorage();}}
+async function saveFallback(){await idbSet(IDB_KEY,logEntries);}
 function purge(){const c=new Date();c.setDate(c.getDate()-MAX_DAYS);const cs=c.toISOString().replace('T',' ').substring(0,19);logEntries=logEntries.filter(e=>e.ts>=cs);}
 function updateLogInfo(){const el=document.getElementById('log-info');if(!logEntries.length){el.textContent='Aucun releve.';el.className='log-info';return;}el.textContent=logEntries.length+' releves · '+logEntries[0].ts.substring(0,10)+' -> '+logEntries[logEntries.length-1].ts.substring(0,10);el.className='log-info active';}
 function rebuildHistory(){if(!devices.length||!logEntries.length)return;history=logEntries.slice(-MAX_PTS).map(e=>({ts:new Date(e.ts),data:e.data||{}}));if(chartTemp){updateCharts();updateTable();}}
@@ -877,7 +885,7 @@ async function doReturnProg(did,name,btn){
 
 // ── Export CSV ────────────────────────────────────────────────────────────────
 function downloadLog(){if(!logEntries.length){setStatus('Aucun releve.','warn');return;}const dn=[...new Set(logEntries.flatMap(e=>Object.keys(e.data||{})))];const cols=['Horodatage'];dn.forEach(n=>cols.push(n+'_temp',n+'_humi',n+'_mode',n+'_chauffe',n+'_fenetre',n+'_prog',n+'_derog'));const rows=[cols.join(';')];logEntries.forEach(e=>{const row=[e.ts];dn.forEach(n=>{const a=e.data?.[n];if(a){const dm=a.derog_mode??0;const dl=['','Vacances','Boost','Presence'][dm]||'';row.push((a.cur_temp/10).toFixed(1),a.cur_humi,a.cur_mode,a.Heating_state,a.window_switch,a.timer_switch??'',dl);}else row.push('','','','','','','');});rows.push(row.join(';'));});const blob=new Blob(['\uFEFF'+rows.join('\r\n')],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='heatzy_log_'+new Date().toISOString().substring(0,10)+'.csv';a.click();URL.revokeObjectURL(url);}
-function clearAll(){if(!confirm('Effacer tout?'))return;history=[];logEntries=[];try{localStorage.removeItem(LSL);}catch(e){}[chartTemp,chartHumi,chartEvents,chartWindow].forEach(c=>{if(!c)return;c.data.labels=[];c.data.datasets.forEach(ds=>ds.data=[]);c.update('none');});document.getElementById('table-body').innerHTML='';updateLogInfo();setStatus('Efface.','');}
+async function clearAll(){if(!confirm('Effacer tout?'))return;history=[];logEntries=[];await idbDel(IDB_KEY);try{localStorage.removeItem(LSL);}catch(e){}[chartTemp,chartHumi,chartEvents,chartWindow].forEach(c=>{if(!c)return;c.data.labels=[];c.data.datasets.forEach(ds=>ds.data=[]);c.update('none');});document.getElementById('table-body').innerHTML='';updateLogInfo();setStatus('Efface.','');}
 
 // ── Timer + init ──────────────────────────────────────────────────────────────
 
