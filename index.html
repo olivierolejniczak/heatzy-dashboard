@@ -346,11 +346,11 @@ function renderWeather(){
       if(Math.abs(delta)>Math.abs(maxDeltaVal)){maxDeltaVal=delta;maxDelta=d.name;}
     });
   }
-  const deltaHtml=maxDelta?`<span class="wx-delta ${maxDeltaVal>0?'wx-delta-cold':'wx-delta-warm'}">${maxDelta} ${maxDeltaVal>0?'+':''}${maxDeltaVal.toFixed(1)}°C</span>`:'';
+  const deltaHtml=maxDelta?`<span class="wx-delta ${maxDeltaVal>0?'wx-delta-cold':'wx-delta-warm'}">${esc(maxDelta)} ${maxDeltaVal>0?'+':''}${maxDeltaVal.toFixed(1)}°C</span>`:'';
   document.getElementById('wx-bar').innerHTML=
     `<span class="wx-icon">${WX_CODES[w.weather_code]||'?'}</span>`+
     `<span class="wx-temp">${w.temperature_2m.toFixed(1)}°C</span>`+
-    `<span class="wx-detail">${locName}</span>`+
+    `<span class="wx-detail">${esc(locName)}</span>`+
     `<span class="wx-detail">Ressenti ${w.apparent_temperature.toFixed(0)}°C</span>`+
     `<span class="wx-detail">${w.wind_speed_10m.toFixed(0)} km/h ${dirs[di]}</span>`+
     deltaHtml+
@@ -408,6 +408,7 @@ function slotKey(day,slot){return day+'_'+slot}
 
 // ── Utils ───────────────────────────────────────────────────────────────────
 function setStatus(msg,cls){const el=document.getElementById('status');el.innerHTML=msg;el.className=cls||''}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function fmtTime(d){return d instanceof Date?d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):String(d).substring(11,19)}
 function fmtISO(d){return d.toISOString().replace('T',' ').substring(0,19)}
 
@@ -438,7 +439,7 @@ function buildFilterBar(){
   document.getElementById('filter-bar').style.display='flex';
   document.getElementById('filter-chips').innerHTML='';
   try{const s=localStorage.getItem(LSF);activeFilter=s?new Set(JSON.parse(s)):new Set(devices.map(d=>d.name));}catch(e){activeFilter=new Set(devices.map(d=>d.name));}
-  devices.forEach((d,i)=>{const chip=document.createElement('label');chip.className='filter-chip'+(activeFilter.has(d.name)?' active':'');chip.innerHTML=`<input type="checkbox" ${activeFilter.has(d.name)?'checked':''}/><span class="chip-dot" style="background:${COLORS[i%COLORS.length]}"></span>${d.name}`;chip.querySelector('input').addEventListener('change',e=>{e.target.checked?activeFilter.add(d.name):activeFilter.delete(d.name);chip.classList.toggle('active',e.target.checked);saveFilter();applyFilter();});document.getElementById('filter-chips').appendChild(chip);});
+  devices.forEach((d,i)=>{const chip=document.createElement('label');chip.className='filter-chip'+(activeFilter.has(d.name)?' active':'');chip.innerHTML=`<input type="checkbox" ${activeFilter.has(d.name)?'checked':''}/><span class="chip-dot" style="background:${COLORS[i%COLORS.length]}"></span>${esc(d.name)}`;chip.querySelector('input').addEventListener('change',e=>{e.target.checked?activeFilter.add(d.name):activeFilter.delete(d.name);chip.classList.toggle('active',e.target.checked);saveFilter();applyFilter();});document.getElementById('filter-chips').appendChild(chip);});
 }
 function filterAll(s){devices.forEach(d=>s?activeFilter.add(d.name):activeFilter.delete(d.name));document.querySelectorAll('#filter-chips .filter-chip').forEach(c=>{c.classList.toggle('active',s);c.querySelector('input').checked=s;});saveFilter();applyFilter();}
 function saveFilter(){try{localStorage.setItem(LSF,JSON.stringify([...activeFilter]));}catch(e){}}
@@ -553,18 +554,18 @@ function renderCards(snap){
       const winPct=pts.length>0?Math.round(100*winPts/pts.length):0;
       statHtml=`<div class="card-sub card-stat">Chauffe ${pct}%${winPct>0?' · Fen. '+winPct+'%':''}</div>`;
     }
-    w.innerHTML+=`<div class="card ${bc}" data-name="${d.name}" data-did="${d.did}">
-      <div class="card-header"><span class="card-name">${d.name}</span>
+    w.innerHTML+=`<div class="card ${bc}" data-name="${esc(d.name)}" data-did="${d.did}">
+      <div class="card-header"><span class="card-name">${esc(d.name)}</span>
         <div class="card-actions">
-          <button class="card-plan-btn" onclick="openModal('${d.did}','${d.name}')">Planning</button>
+          <button class="card-plan-btn" onclick="openModal('${d.did}',this.closest('.card').dataset.name)">Planning</button>
           <button class="card-plan-btn" onclick="toggleModePopup(event,'pop-${d.did}')">Mode</button>
           <div class="mode-popup" id="pop-${d.did}">
-            <button class="mode-popup-btn m-prog" onclick="doReturnProg('${d.did}','${d.name}',this)">↩ Retour prog</button>
+            <button class="mode-popup-btn m-prog" onclick="doReturnProg('${d.did}',this.closest('.card').dataset.name,this)">↩ Retour prog</button>
             <div style="height:1px;background:var(--border);margin:2px 0"></div>
-            <button class="mode-popup-btn m-cft${a.cur_mode==='cft'?' current':''}" onclick="doOverride('${d.did}','${d.name}','cft',this)">☀ Confort${a.cur_mode==='cft'?' ●':''}</button>
-            <button class="mode-popup-btn m-eco${a.cur_mode==='eco'?' current':''}" onclick="doOverride('${d.did}','${d.name}','eco',this)">☽ Eco${a.cur_mode==='eco'?' ●':''}</button>
-            <button class="mode-popup-btn m-fro${a.cur_mode==='fro'?' current':''}" onclick="doOverride('${d.did}','${d.name}','fro',this)">❄ Hors-gel${a.cur_mode==='fro'?' ●':''}</button>
-            <button class="mode-popup-btn m-stop${a.cur_mode==='stop'?' current':''}" onclick="doOverride('${d.did}','${d.name}','stop',this)">⊘ Arret${a.cur_mode==='stop'?' ●':''}</button>
+            <button class="mode-popup-btn m-cft${a.cur_mode==='cft'?' current':''}" onclick="doOverride('${d.did}',this.closest('.card').dataset.name,'cft',this)">☀ Confort${a.cur_mode==='cft'?' ●':''}</button>
+            <button class="mode-popup-btn m-eco${a.cur_mode==='eco'?' current':''}" onclick="doOverride('${d.did}',this.closest('.card').dataset.name,'eco',this)">☽ Eco${a.cur_mode==='eco'?' ●':''}</button>
+            <button class="mode-popup-btn m-fro${a.cur_mode==='fro'?' current':''}" onclick="doOverride('${d.did}',this.closest('.card').dataset.name,'fro',this)">❄ Hors-gel${a.cur_mode==='fro'?' ●':''}</button>
+            <button class="mode-popup-btn m-stop${a.cur_mode==='stop'?' current':''}" onclick="doOverride('${d.did}',this.closest('.card').dataset.name,'stop',this)">⊘ Arret${a.cur_mode==='stop'?' ●':''}</button>
           </div>
           <span class="mode-icon ${ic.cls}">${ic.svg}</span>
         </div>
@@ -634,7 +635,7 @@ function buildCharts(){
     plugins:{legend:{display:false},tooltip:{mode:'index',intersect:false}},
     scales:{x:{ticks:{font:{size:11},maxTicksLimit:10,color:t,autoSkip:true},grid:{color:g}},
       y:{min:-0.1,max:1.1,ticks:{font:{size:11},color:t,callback:v=>v===1?'Ouvert':v===0?'Ferme':''},grid:{color:g}}}}});
-  const ll=devices.map((d,i)=>`<span><i style="background:${COLORS[i%COLORS.length]}"></i>${d.name}</span>`).join('');
+  const ll=devices.map((d,i)=>`<span><i style="background:${COLORS[i%COLORS.length]}"></i>${esc(d.name)}</span>`).join('');
   document.getElementById('leg-temp').innerHTML=ll+`<span class="leg-sep"></span><span><i style="background:${dk?'#888780':'#B4B2A9'};height:2px" class="dotted"></i>Exterieur</span><span style="font-size:11px;color:var(--muted)">plein=reel · tirets fins=consigne</span>`;
   document.getElementById('leg-humi').innerHTML=ll;
   document.getElementById('leg-events').innerHTML=ll;
@@ -812,18 +813,18 @@ async function doOverride(did,name,apiMode,btn){
   const label=getModeLabel(apiMode==='stop'?'off':apiMode==='fro'?'hg':apiMode);
   // Feedback visuel immédiat
   btn.textContent='⏳ Envoi...';btn.disabled=true;
-  setStatus(`<span class="spinner"></span>Envoi ${label} a ${name}...`,'');
+  setStatus(`<span class="spinner"></span>Envoi ${label} a ${esc(name)}...`,'');
   const ok=await sendAttr(did,{mode:apiMode});
   // Fermer le popup
   btn.closest('.mode-popup').classList.remove('open');
   if(ok){
-    setStatus(`✓ ${name} → ${label} (derogation active)`,'ok');
+    setStatus(`✓ ${esc(name)} → ${label} (derogation active)`,'ok');
     const card=document.querySelector(`.card[data-did="${did}"]`);
     if(card){card.style.outline='2px solid var(--success)';card.style.outlineOffset='1px';setTimeout(()=>{card.style.outline='';card.style.outlineOffset='';},2000);}
     // Retry progressif : 3s, 6s, 12s pour laisser l'API refleter le changement
     retryRefresh(3);
   } else {
-    setStatus('✗ Erreur envoi commande a '+name,'error');
+    setStatus('✗ Erreur envoi commande a '+esc(name),'error');
     btn.textContent='Erreur';setTimeout(()=>{btn.disabled=false;btn.textContent=label;},2000);
   }
 }
@@ -838,17 +839,17 @@ async function doReturnProg(did,name,btn){
   const apiModeMap={cft:'cft',eco:'eco',hg:'fro',off:'stop'};
   const targetMode=planned?apiModeMap[planned.mode]||'cft':'cft';
   const targetLabel=planned?planned.label:'Confort';
-  setStatus(`<span class="spinner"></span>Retour planning ${name} → ${targetLabel}...`,'');
+  setStatus(`<span class="spinner"></span>Retour planning ${esc(name)} → ${targetLabel}...`,'');
   // Envoyer le mode prevu + desactiver la derogation
   const ok=await sendAttr(did,{mode:targetMode,derog_mode:0,derog_time:0});
   btn.closest('.mode-popup').classList.remove('open');
   if(ok){
-    setStatus(`✓ ${name} → ${targetLabel} (planning)`,'ok');
+    setStatus(`✓ ${esc(name)} → ${targetLabel} (planning)`,'ok');
     const card=document.querySelector(`.card[data-did="${did}"]`);
     if(card){card.style.outline='2px solid var(--success)';card.style.outlineOffset='1px';setTimeout(()=>{card.style.outline='';card.style.outlineOffset='';},2000);}
     retryRefresh(3);
   } else {
-    setStatus('✗ Erreur retour planning '+name,'error');
+    setStatus('✗ Erreur retour planning '+esc(name),'error');
     btn.textContent='↩ Retour prog';btn.disabled=false;
   }
 }
