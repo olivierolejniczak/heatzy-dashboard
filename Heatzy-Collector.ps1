@@ -23,4 +23,4 @@ if(Test-Path $LogPath){
 }
 $C=(Get-Date).AddDays(-$MaxDays);$L=@($L|Where-Object{[datetime]$_.ts -ge $C})
 $L+=[PSCustomObject]@{ts=(Get-Date).ToString("yyyy-MM-dd HH:mm:ss");data=$S}
-try{$L|ConvertTo-Json -Depth 6 -Compress|Out-File "$LogPath.tmp" -Encoding UTF8 -Force;Move-Item -LiteralPath "$LogPath.tmp" -Destination $LogPath -Force;WL "OK $($L.Count)"}catch{WL "ERR:$_";exit 1}
+try{ConvertTo-Json -InputObject @($L) -Depth 6 -Compress|Out-File "$LogPath.tmp" -Encoding UTF8 -Force;Move-Item -LiteralPath "$LogPath.tmp" -Destination $LogPath -Force;WL "OK $($L.Count)"}catch{WL "ERR:$_";exit 1}
