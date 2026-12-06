@@ -410,7 +410,8 @@ function slotKey(day,slot){return day+'_'+slot}
 function setStatus(msg,cls){const el=document.getElementById('status');el.innerHTML=msg;el.className=cls||''}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function fmtTime(d){return d instanceof Date?d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):String(d).substring(11,19)}
-function fmtISO(d){return d.toISOString().replace('T',' ').substring(0,19)}
+// Heure locale, comme le collecteur : new Date('AAAA-MM-JJ HH:mm:ss') relit en local
+function fmtISO(d){const p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds())}
 
 // ── Identifiants ─────────────────────────────────────────────────────────────
 function loadCred(){try{const r=localStorage.getItem(LSR)==='1';document.getElementById('chk-remember').checked=r;if(r){document.getElementById('inp-email').value=localStorage.getItem(LSE)||'';document.getElementById('inp-pass').value=localStorage.getItem(LSP)||'';}}catch(e){}}
@@ -430,7 +431,7 @@ async function idbDel(k){try{const db=await idbOpen();await new Promise((res,rej
 async function migrateLegacyLocalStorage(){try{const r=localStorage.getItem(LSL);if(!r)return;logEntries=JSON.parse(r)||[];purge();await idbSet(IDB_KEY,logEntries);localStorage.removeItem(LSL);rebuildHistory();updateLogInfo();}catch(e){}}
 async function loadFallback(){const r=await idbGet(IDB_KEY);if(r&&r.length){logEntries=r;purge();rebuildHistory();updateLogInfo();}else{await migrateLegacyLocalStorage();}}
 async function saveFallback(){await idbSet(IDB_KEY,logEntries);}
-function purge(){const c=new Date();c.setDate(c.getDate()-MAX_DAYS);const cs=c.toISOString().replace('T',' ').substring(0,19);logEntries=logEntries.filter(e=>e.ts>=cs);}
+function purge(){const c=new Date();c.setDate(c.getDate()-MAX_DAYS);const cs=fmtISO(c);logEntries=logEntries.filter(e=>e.ts>=cs);}
 function updateLogInfo(){const el=document.getElementById('log-info');if(!logEntries.length){el.textContent='Aucun releve.';el.className='log-info';return;}el.textContent=logEntries.length+' releves · '+logEntries[0].ts.substring(0,10)+' -> '+logEntries[logEntries.length-1].ts.substring(0,10);el.className='log-info active';}
 function rebuildHistory(){if(!devices.length||!logEntries.length)return;history=logEntries.slice(-MAX_PTS).map(e=>({ts:new Date(e.ts),data:e.data||{}}));if(chartTemp){updateCharts();updateTable();}}
 
