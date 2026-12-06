@@ -419,7 +419,7 @@ function saveCred(){try{const r=document.getElementById('chk-remember').checked;
 
 // ── Log fichier ──────────────────────────────────────────────────────────────
 async function openFilePicker(){try{if(!window.showOpenFilePicker){await loadFallback();return;}const[fh]=await window.showOpenFilePicker({types:[{description:'Heatzy JSON',accept:{'application/json':['.json']}}],multiple:false});fileHandle=fh;await readLog();}catch(e){if(e.name!=='AbortError')setStatus('Erreur ouverture:'+e.message,'error');}}
-async function readLog(){if(!fileHandle)return;try{const f=await fileHandle.getFile();logEntries=JSON.parse(await f.text())||[];purge();rebuildHistory();updateLogInfo();}catch(e){setStatus('Erreur lecture:'+e.message,'error');}}
+async function readLog(){if(!fileHandle)return;try{const f=await fileHandle.getFile();logEntries=[].concat(JSON.parse(await f.text())||[]);purge();rebuildHistory();updateLogInfo();}catch(e){setStatus('Erreur lecture:'+e.message,'error');}}
 async function writeLog(){if(!fileHandle){await saveFallback();return;}try{const w=await fileHandle.createWritable();await w.write(JSON.stringify(logEntries));await w.close();}catch(e){await saveFallback();}}
 // ── IndexedDB (repli quand pas de File System Access API) ──────────────────
 // Remplace localStorage : pas de limite ~5Mo, pas besoin de tronquer l'historique.
