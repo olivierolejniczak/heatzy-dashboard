@@ -471,6 +471,7 @@ async function doRefresh(){
     const entry={ts:fmtISO(now),data:{}};devices.forEach(d=>{const a=snap[d.name];if(a)entry.data[d.name]={cur_temp:a.cur_temp,cur_humi:a.cur_humi,cur_mode:a.cur_mode,Heating_state:a.Heating_state,window_switch:a.window_switch,cft_temp:a.cft_temp,eco_temp:a.eco_temp,timer_switch:a.timer_switch??-1,derog_mode:a.derog_mode??0,derog_time:a.derog_time??0};});
     logEntries.push(entry);purge();await writeLog();updateLogInfo();
     renderCards(snap);updateCharts();updateTable();applyFilter();renderWeather();
+    if(!timer)startTimer();
     // Meteo toutes les 15 min (~3 refresh a 5 min)
     if(!weatherData||history.length%3===0) fetchWeather();
     const iv=parseInt(document.getElementById('inp-interval').value);
