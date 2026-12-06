@@ -12,14 +12,14 @@ Self-hosted dashboard for [Heatzy Pilote Pro](https://heatzy.com/pilote-pro) sma
 - **Stacked heating chart** — See how many radiators are ON simultaneously
 - **Schedule viewer/editor** — 48-slot (30-min) weekly grid, decoded per official Heatzy OpenAPI 3 spec
 - **Mode override** — One-click mode change (Comfort/Eco/Frost/Off) with return-to-schedule
-- **365-day CSV logging** — Persistent history with atomic writes, auto-purge
-- **PWA installable** — Add to home screen on Android/iOS, works offline
+- **365-day history** — JSON log (file or browser IndexedDB) with auto-purge, CSV export
+- **PWA files included** — Web manifest and service worker
 - **Dark/Light/System theme** — Persisted toggle, charts auto-adapt
 - **Data gap visualization** — Periods without collection shown as breaks, not fake lines
 
 ## How it works
 
-A single PowerShell script generates a standalone HTML dashboard that calls the Heatzy (Gizwits) cloud API directly from the browser. No server, no database, no dependencies beyond a modern browser.
+A single static HTML file (`index.html`) that calls the Heatzy (Gizwits) cloud API directly from the browser. No server, no database, no dependencies beyond a modern browser.
 
 ```
 ┌──────────────────┐     ┌─────────────────┐     ┌──────────────┐
@@ -35,47 +35,30 @@ A single PowerShell script generates a standalone HTML dashboard that calls the 
 
 ## Quick start
 
-### Windows (PowerShell)
+Download the repository and open `index.html` in a modern browser, then enter your Heatzy email and password in the toolbar. No build or install step.
+
+## Optional: background collector (Windows)
+
+`Heatzy-Collector.ps1` records readings to `heatzy_log.json` when the browser is closed. Load that file from the dashboard.
 
 ```powershell
-.\New-HeatzyDashboard.ps1
-# Opens Heatzy-Dashboard.html in your default browser
-# Enter your Heatzy email/password in the toolbar
+schtasks /Create /TN "HeatzyCollector" /TR "powershell.exe -NonInteractive -WindowStyle Hidden -File C:\path\to\Heatzy-Collector.ps1 -Email YOUR_EMAIL -Password YOUR_PASSWORD" /SC MINUTE /MO 5 /F /RU SYSTEM
 ```
 
-### DietPi/Linux headless collector
+Remove it with `schtasks /Delete /TN HeatzyCollector /F`.
 
-For 24/7 data collection on a DietPi or any Linux box (Python 3.7+, stdlib only):
-
-```bash
-cd dietpi/
-sudo bash install_heatzy_monitor.sh
-```
-
-See [dietpi/](dietpi/) folder and [CSV format documentation](docs/CSV_FORMAT.md).
-
-## Generated files
-
-Running `New-HeatzyDashboard.ps1` creates:
-
-| File | Purpose |
-|---|---|
-| `Heatzy-Dashboard.html` | The dashboard (open in browser) |
-| `Heatzy-Collector.ps1` | Headless PowerShell collector for scheduled task |
-| `manifest.json` | PWA manifest for Android/iOS install |
-| `sw.js` | Service worker for offline support |
-| `icon.svg` | App icon (convert to PNG for full PWA support) |
+> **Warning:** this command stores your Heatzy password in clear text in the scheduled task.
 
 ## PWA installation (Android)
 
-1. Serve the files via a local web server:
-   ```bash
-   python -m http.server 8080
-   ```
-2. Open `http://YOUR_IP:8080/Heatzy-Dashboard.html` in Chrome on Android
-3. Chrome menu → **Add to home screen**
+Service workers require HTTPS (or `localhost`), so serve the folder over HTTPS, then use Chrome menu → **Add to home screen**.
 
-Or host on your LAN via nginx/lighttpd on DietPi.
+The manifest references `icon-192.png` and `icon-512.png`, which are not included. To create them:
+
+```bash
+magick icon.svg -resize 192x192 icon-192.png
+magick icon.svg -resize 512x512 icon-512.png
+```
 
 ## API reference
 
@@ -103,23 +86,20 @@ Bits are read **right-to-left** (LSB first = first 30-min slot chronologically).
 ## Project structure
 
 ```
-├── New-HeatzyDashboard.ps1    # Main generator script (PowerShell 5.1)
-├── dietpi/
-│   ├── heatzy_monitor.py      # Python daemon for 24/7 CSV collection
-│   ├── heatzy-monitor.service # systemd unit
-│   └── install_heatzy_monitor.sh  # Interactive installer
-├── docs/
-│   └── CSV_FORMAT.md          # Detailed CSV column documentation
+├── index.html             # The dashboard
+├── manifest.json          # PWA manifest
+├── sw.js                  # Service worker
+├── icon.svg               # App icon
+├── Heatzy-Collector.ps1   # Optional headless collector (PowerShell 5.1)
 ├── LICENSE
 └── README.md
 ```
 
 ## Requirements
 
-- **Dashboard**: Any modern browser (Chrome, Edge, Firefox). Chart.js loaded from CDN.
-- **Generator**: PowerShell 5.1+ (Windows) or PowerShell Core (cross-platform)
-- **DietPi collector**: Python 3.7+, stdlib only (no pip install needed)
-- **Heatzy account**: Email + password (same as Heatzy mobile app)
+- **Dashboard**: a modern browser (Chrome, Edge, Firefox). Chart.js loaded from CDN.
+- **Collector**: PowerShell 5.1+
+- **Heatzy account**: email + password (same as the Heatzy mobile app)
 
 ## Acknowledgments
 
