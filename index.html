@@ -601,6 +601,7 @@ function labelsWithGaps(filtered,gapThresholdMs){
 }
 
 function buildCharts(){
+  [chartTemp,chartHumi,chartEvents,chartWindow].forEach(c=>c&&c.destroy());
   const dk=isDark();
   const g=dk?'rgba(255,255,255,.06)':'rgba(0,0,0,.06)',t=dk?'#9c9a92':'#888780';
   function lo(mn,mx,cb){return{responsive:true,maintainAspectRatio:false,animation:{duration:200},plugins:{legend:{display:false},tooltip:{mode:'index',intersect:false}},scales:{x:{ticks:{font:{size:11},maxTicksLimit:8,color:t,autoSkip:true},grid:{color:g}},y:{min:mn,max:mx,ticks:{font:{size:11},color:t,callback:cb},grid:{color:g}}}};}
