@@ -155,6 +155,9 @@ tbody tr:last-child td{border-bottom:none}
 .room-now{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px}
 .room-now b{display:block;font-size:22px;font-weight:500}
 .room-now span{font-size:11px;color:var(--muted)}
+.room-set{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px;font-size:13px}
+.room-set div{display:flex;align-items:center;gap:6px}
+.room-set b{min-width:56px;text-align:center;font-size:16px;font-weight:500}
 .room-periods{display:flex;gap:6px;margin-bottom:10px}
 .room-chart{position:relative;height:260px;background:var(--surface);border-radius:var(--radius);padding:8px}
 .room-list{margin-top:12px;font-size:13px}
@@ -323,6 +326,7 @@ tbody tr:last-child td{border-bottom:none}
   <div class="room-inner">
     <div class="room-head"><button class="btn" onclick="closeRoom()">&larr; Retour</button><span class="room-title" id="room-title"></span></div>
     <div class="room-now" id="room-now"></div>
+    <div class="room-set" id="room-set"></div>
     <div class="room-periods">
       <button class="tw-btn room-btn active" data-h="24" onclick="setRoomPeriod(this)">24h</button>
       <button class="tw-btn room-btn" data-h="168" onclick="setRoomPeriod(this)">7 jours</button>
@@ -682,6 +686,24 @@ function renderCards(snap){
 let roomName=null,roomHours=24,roomChart=null;
 function openRoom(name){roomName=name;document.getElementById('room').classList.add('open');renderRoom();}
 function closeRoom(){roomName=null;document.getElementById('room').classList.remove('open');}
+// Consignes Confort / Eco : l'API attend des dixiemes de degre (185 = 18,5 °C)
+function renderSetpoints(){
+  const a=lastSnapshot[roomName],off=!token||!a?' disabled':'';
+  const row=(k,label)=>`<div><span>${label}</span><button class="btn btn-sm" onclick="stepSetpoint('${k}',-5)"${off}>&minus;</button><b>${a&&a[k]!=null?(a[k]/10).toFixed(1)+' °C':'--'}</b><button class="btn btn-sm" onclick="stepSetpoint('${k}',5)"${off}>+</button></div>`;
+  document.getElementById('room-set').innerHTML=row('cft_temp','Confort')+row('eco_temp','Eco')+(off?'<div><span>Actualisez pour modifier les consignes</span></div>':'');
+}
+async function stepSetpoint(k,delta){
+  const name=roomName,a=lastSnapshot[name],d=devices.find(x=>x.name===name);if(!a||!d)return;
+  // Bornes 7-30 °C, et Eco jamais au-dessus de Confort
+  const v=Math.min(Math.max(a[k]+delta,70,k==='cft_temp'?a.eco_temp:0),300,k==='eco_temp'?a.cft_temp:300);
+  if(v===a[k]){setStatus('Limite atteinte (Eco ≤ Confort, 7–30 °C).','warn');return;}
+  document.querySelectorAll('#room-set button').forEach(b=>b.disabled=true);
+  setStatus(`<span class="spinner"></span>Consigne ${esc(name)} → ${(v/10).toFixed(1)} °C...`,'');
+  let ok=false;try{ok=await sendAttr(d.did,{[k]:v});}catch(e){}
+  if(ok){a[k]=v;setStatus(`✓ ${esc(name)} : consigne ${k==='cft_temp'?'Confort':'Eco'} ${(v/10).toFixed(1)} °C`,'ok');retryRefresh(3);}
+  else setStatus('✗ Erreur envoi consigne a '+esc(name),'error');
+  if(roomName===name)renderSetpoints();
+}
 function setRoomPeriod(btn){roomHours=parseInt(btn.dataset.h);document.querySelectorAll('.room-btn').forEach(b=>b.classList.toggle('active',b===btn));renderRoom();}
 // Periodes de chauffe : un releve "en chauffe" vaut jusqu'au suivant, sauf trou de collecte (5 min par defaut)
 function heatingPeriods(pts,gapMs,now){
@@ -705,7 +727,7 @@ function renderRoom(){
   const periods=heatingPeriods(pts,gap,now);
   const total=periods.reduce((s,p)=>s+p.end-p.start,0);
   const last=pts[pts.length-1];
-  document.getElementById('room-title').textContent=roomName;
+  document.getElementById('room-title').textContent=roomName;renderSetpoints();
   document.getElementById('room-now').innerHTML=
     `<div><b>${last&&last.temp!=null?last.temp.toFixed(1)+' °C':'--'}</b><span>Temperature</span></div>`+
     `<div><b>${last&&last.humi!=null?last.humi+' %':'--'}</b><span>Humidite</span></div>`+
