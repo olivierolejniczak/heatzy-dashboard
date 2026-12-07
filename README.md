@@ -16,6 +16,7 @@ Self-hosted dashboard for [Heatzy Pilote Pro](https://heatzy.com/pilote-pro) sma
 - **PWA files included** — Web manifest and service worker
 - **Per-radiator view** — Tap a card: temperature, humidity and heating periods over 24h, 7 or 30 days
 - **Heating heatmaps** — Weekday x hour, all radiators or one, plus heating-time ranking per radiator
+- **Analyses** — Daily heating vs outdoor temperature, room cooling rate, time below comfort setpoint, heating with open window
 - **Dark/Light/System theme** — Persisted toggle, charts auto-adapt
 - **Data gap visualization** — Periods without collection shown as breaks, not fake lines
 

@@ -263,6 +263,33 @@ tbody tr:last-child td{border-bottom:none}
     </div></div>
   <div class="rank" id="rank"></div>
 </div>
+<div class="section-title">Analyses</div>
+<div class="hm-ctrl" id="ana-periods" style="margin-bottom:10px">
+  <button class="tw-btn" data-h="168" onclick="setAnaPeriod(this)">7 jours</button>
+  <button class="tw-btn active" data-h="720" onclick="setAnaPeriod(this)">30 jours</button>
+  <button class="tw-btn" data-h="2160" onclick="setAnaPeriod(this)">90 jours</button>
+</div>
+<div class="chart-wrap">
+  <div class="chart-title">Chauffe par jour selon la temperature exterieure</div>
+  <div class="chart-subtitle">Un point = un jour releve au moins 18 h. Vertical : heures de chauffe cumulees des radiateurs</div>
+  <div class="chart-container"><canvas id="chart-weather"></canvas></div>
+  <div class="hm-info" id="weather-info"></div>
+</div>
+<div class="chart-wrap">
+  <div class="chart-title">Refroidissement par piece (&deg;C perdus par heure)</div>
+  <div class="chart-subtitle">Mediane des arrets d'au moins 1 h, fenetre fermee. Plus la barre est longue, plus la piece perd vite</div>
+  <div class="rank" id="ana-cool"></div>
+</div>
+<div class="chart-wrap">
+  <div class="chart-title">Temps sous la consigne Confort</div>
+  <div class="chart-subtitle">Part du temps en mode Confort a plus de 0,5 &deg;C sous la consigne</div>
+  <div class="rank" id="ana-under"></div>
+</div>
+<div class="chart-wrap">
+  <div class="chart-title">Chauffe fenetre ouverte</div>
+  <div class="chart-subtitle">Duree approximative sur la periode</div>
+  <div class="rank" id="ana-window"></div>
+</div>
 <div class="section-title">Releves (50 derniers)</div>
 <div class="table-wrap">
   <table><thead><tr id="table-head"><th>Heure</th></tr></thead><tbody id="table-body"></tbody></table>
@@ -372,7 +399,7 @@ async function configLocation(){
     localStorage.setItem(LSLAT,loc.latitude);
     localStorage.setItem(LSLON,loc.longitude);
     localStorage.setItem(LSLOC,loc.name+(loc.admin1?', '+loc.admin1:''));
-    await fetchWeather();
+    await fetchWeather();renderAnalyses();
   }catch(e){alert('Erreur geocodage: '+e.message);}
 }
 
@@ -831,6 +858,98 @@ function renderHeat(){
   drawHeat('hm-one',[sel.value],false);
   const rank=names.map(n=>{const v=[...hourlyOn(n,rankHours).values()];return{n,p:v.length?v.reduce((s,x)=>s+x,0)/v.length:null};}).sort((a,b)=>(b.p??-1)-(a.p??-1));
   document.getElementById('rank').innerHTML=rank.map(r=>`<span>${esc(r.n)}</span><div class="track"><div class="bar" style="width:${(r.p||0)*100}%"></div></div><span class="val">${r.p==null?'--':Math.round(r.p*100)+' %'}</span>`).join('');
+  renderAnalyses();
+}
+
+// ── Analyses ────────────────────────────────────────────────────────────────
+let anaHours=720,outCache=null,weatherChart=null;
+function setAnaPeriod(btn){anaHours=pickPeriod(btn);renderAnalyses();}
+function sampleGap(){return Math.max((parseInt(document.getElementById('inp-interval').value)||300)*2,900)*1000;}
+// Releves d'un radiateur sur la periode, avec la duree que chacun represente
+function samples(name){
+  const now=Date.now(),from=now-anaHours*3600000,gap=sampleGap();
+  const s=history.filter(h=>h.data[name]&&h.ts.getTime()>=from).map(h=>({t:h.ts.getTime(),a:h.data[name]}));
+  s.forEach((p,i)=>{const n=s[i+1];p.linked=!!n&&n.t-p.t<=gap;p.d=p.linked?n.t-p.t:Math.min(300000,now-p.t);});
+  return s;
+}
+// Temperature exterieure heure par heure sur les 92 derniers jours (Open-Meteo)
+function outdoorHourly(){
+  if(!hasCoords())return Promise.resolve(null);
+  const c=getCoords(),key=c.lat+','+c.lon;
+  if(outCache&&outCache.key===key&&Date.now()-outCache.at<3600000)return outCache.map;
+  const map=fetch(`https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}&hourly=temperature_2m&past_days=92&forecast_days=1&timezone=auto`)
+    .then(r=>{if(!r.ok)throw new Error(r.status);return r.json();})
+    .then(j=>new Map(j.hourly.time.map((t,i)=>[new Date(t).getTime(),j.hourly.temperature_2m[i]])))
+    .catch(()=>{outCache=null;return null;});
+  outCache={key,at:Date.now(),map};
+  return map;
+}
+function hourStart(t){const d=new Date(t);d.setMinutes(0,0,0);return d.getTime();}
+function median(v){const s=[...v].sort((a,b)=>a-b),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2;}
+// Baisse de temperature pendant les arrets d'au moins 1 h, fenetre fermee
+function coolingRuns(s,out){
+  const runs=[];let start=null,end=null;
+  const close=()=>{
+    if(start&&end&&end.t-start.t>=3600000){
+      const rate=(start.a.cur_temp-end.a.cur_temp)/10/((end.t-start.t)/3600000);
+      const ext=out?out.get(hourStart(start.t)):null;
+      runs.push({rate,delta:ext!=null?(start.a.cur_temp+end.a.cur_temp)/20-ext:null});
+    }
+    start=end=null;
+  };
+  s.forEach(p=>{
+    if(p.a.Heating_state!==0||p.a.window_switch===1||p.a.cur_temp==null){close();return;}
+    if(!start)start=p;end=p;
+    if(!p.linked)close();
+  });
+  close();return runs;
+}
+function barList(id,rows){
+  const max=Math.max(0,...rows.map(r=>r.v??0));
+  document.getElementById(id).innerHTML=rows.sort((a,b)=>(b.v??-1)-(a.v??-1)).map(r=>`<span>${esc(r.n)}</span><div class="track"><div class="bar" style="width:${max>0?Math.max(r.v??0,0)/max*100:0}%"></div></div><span class="val">${r.text}</span>`+(r.note?`<span></span><span class="chart-subtitle" style="grid-column:2/4">${r.note}</span>`:'')).join('');
+}
+async function renderAnalyses(){
+  if(!devices.length)return;
+  const names=devices.map(d=>d.name).filter(n=>activeFilter.has(n));
+  const data=new Map(names.map(n=>[n,samples(n)]));
+  barList('ana-under',names.map(n=>{
+    let total=0,under=0;
+    data.get(n).forEach(p=>{if(p.a.cur_mode!=='cft'||!p.a.cft_temp||p.a.cur_temp==null)return;total+=p.d;if(p.a.cur_temp<p.a.cft_temp-5)under+=p.d;});
+    const v=total?under/total:null;return{n,v,text:v==null?'--':Math.round(v*100)+' %'};
+  }));
+  barList('ana-window',names.map(n=>{
+    const s=data.get(n),v=s.reduce((sum,p)=>sum+(p.a.window_switch===1&&p.a.Heating_state===1?p.d:0),0);
+    return{n,v,text:s.length?fmtDuration(v):'--'};
+  }));
+  const out=await outdoorHourly();
+  barList('ana-cool',names.map(n=>{
+    const runs=coolingRuns(data.get(n),out);
+    if(runs.length<3)return{n,v:null,text:'--',note:`Pas assez d'arrets (${runs.length} sur 3)`};
+    const v=median(runs.map(r=>r.rate));
+    const norm=runs.filter(r=>r.delta>3).map(r=>r.rate*10/r.delta);
+    return{n,v,text:v.toFixed(2),note:`${runs.length} arrets`+(norm.length>=3?` · ${median(norm).toFixed(2)} pour 10 °C d'ecart avec l'exterieur`:'')};
+  }));
+  // Un point par jour : part moyenne de chauffe x 24 h, cumulee sur les radiateurs
+  const days=new Map();
+  names.forEach(n=>hourlyOn(n,anaHours).forEach((v,k)=>{
+    const day=new Date(k).setHours(0,0,0,0);
+    const d=days.get(day)||new Map();days.set(day,d);
+    const r=d.get(n)||{on:0,hours:0};r.on+=v;r.hours++;d.set(n,r);
+  }));
+  const ext=new Map();
+  if(out)out.forEach((v,t)=>{if(v==null||t>Date.now())return;const day=new Date(t).setHours(0,0,0,0);const e=ext.get(day)||{sum:0,n:0};e.sum+=v;e.n++;ext.set(day,e);});
+  const points=[];
+  days.forEach((radiators,day)=>{
+    const full=[...radiators.values()].filter(r=>r.hours>=18),e=ext.get(day);
+    if(!full.length||full.length!==names.length||!e||e.n<18)return;
+    points.push({x:e.sum/e.n,y:full.reduce((a,r)=>a+r.on/r.hours*24,0),day});
+  });
+  document.getElementById('weather-info').textContent=!hasCoords()?'Configurez la localisation avec le bouton Meteo.':!out?'Meteo indisponible.':points.length?points.length+' jours affiches. Touchez un point.':'Pas encore de journee assez complete.';
+  const color=isDark()?'#9c9a92':'#888780',grid={color:isDark()?'rgba(255,255,255,.06)':'rgba(0,0,0,.06)'};
+  if(weatherChart)weatherChart.destroy();
+  weatherChart=new Chart(document.getElementById('chart-weather'),{type:'scatter',data:{datasets:[{data:points,backgroundColor:'#D85A30',pointRadius:4,pointHitRadius:12}]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:i=>new Date(i.raw.day).toLocaleDateString('fr-FR')+' : '+i.raw.x.toFixed(1)+' °C, '+i.raw.y.toFixed(1)+' h'}}},
+      scales:{x:{title:{display:true,text:'Temperature exterieure moyenne (°C)',color},ticks:{color},grid},y:{beginAtZero:true,title:{display:true,text:'Heures de chauffe',color},ticks:{color},grid}}}});
 }
 
 // ── Tableau ──────────────────────────────────────────────────────────────────
