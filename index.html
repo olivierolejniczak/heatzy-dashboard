@@ -46,8 +46,7 @@ h1{font-size:18px;font-weight:500;margin-bottom:20px}
 #status.ok{color:var(--success)}#status.error{color:var(--danger)}#status.warn{color:var(--warn)}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:10px;margin-bottom:24px}
 .card{background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius);padding:14px 15px}
-/* Bord gauche = radiateur en marche (chauffe) ou non ; le mode est deja l'icone en haut a droite */
-.card.heat-on{border-left:3px solid #D85A30}.card.heat-off{border-left:3px solid var(--border)}
+.floor-head{grid-column:1/-1;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:6px 0 -2px}
 .card-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 .card-name{font-size:10px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
 .card-actions{display:flex;align-items:center;gap:5px;position:relative}
@@ -389,6 +388,11 @@ let weatherData=null,weatherHistory=[];
 
 // ── Meteo Open-Meteo (gratuit, sans cle API) ────────────────────────────────
 // Pas de coordonnees par defaut — l'utilisateur doit configurer sa localisation
+const LSFL='heatzy_floors';
+let floors={};try{floors=JSON.parse(localStorage.getItem(LSFL))||{};}catch(e){}
+const floorOf=n=>floors[n]||0;
+const floorName=f=>f===0?'Rez-de-chaussee':f<0?'Sous-sol'+(f<-1?' '+(-f):''):'Etage '+f;
+function stepFloor(delta){const f=Math.min(Math.max(floorOf(roomName)+delta,-3),9);if(f)floors[roomName]=f;else delete floors[roomName];try{localStorage.setItem(LSFL,JSON.stringify(floors));}catch(e){}renderSetpoints();renderCards(lastSnapshot);document.querySelectorAll('.card[data-name]').forEach(el=>{el.style.display=activeFilter.has(el.dataset.name)?'':'none';});}
 const LSLAT='heatzy_lat',LSLON='heatzy_lon',LSLOC='heatzy_loc';
 function hasCoords(){return localStorage.getItem(LSLAT)&&localStorage.getItem(LSLON);}
 function getCoords(){return{lat:parseFloat(localStorage.getItem(LSLAT)),lon:parseFloat(localStorage.getItem(LSLON))};}
@@ -612,15 +616,18 @@ function getPlannedMode(snap){
 function renderCards(snap){
   const w=document.getElementById('cards-container');w.innerHTML='';
   const filtered=getFilteredHistory();
-  devices.forEach(d=>{
+  // Regroupement par etage (reglable dans la vue radiateur), puis ordre alphabetique
+  const sorted=[...devices].sort((x,y)=>floorOf(x.name)-floorOf(y.name)||x.name.localeCompare(y.name,'fr'));
+  const multi=new Set(sorted.map(d=>floorOf(d.name))).size>1;let lastFloor=null;
+  sorted.forEach(d=>{
     const a=snap[d.name];if(!a)return;
+    if(multi&&floorOf(d.name)!==lastFloor){lastFloor=floorOf(d.name);w.innerHTML+=`<div class="floor-head">${floorName(lastFloor)}</div>`;}
     const heating=a.Heating_state===1,winOpen=a.window_switch===1;
     const ic=getModeIcon(a.cur_mode);
     // Consigne selon mode : Confort→cft_temp, Eco→eco_temp, Hors-gel→7°C fixe, Arret→--
     const csg=a.cur_mode==='cft'?(a.cft_temp/10).toFixed(0)
              :a.cur_mode==='eco'?(a.eco_temp/10).toFixed(0)
              :a.cur_mode==='fro'?'7':'--';
-    const bc=heating?'heat-on':'heat-off';
     let ind='';
     // Indicateur Planning vs Manuel
     const isProg=(a.timer_switch===1);
@@ -658,7 +665,7 @@ function renderCards(snap){
       const winPct=pts.length>0?Math.round(100*winPts/pts.length):0;
       statHtml=`<div class="card-sub card-stat">Chauffe ${pct}%${winPct>0?' · Fen. '+winPct+'%':''}</div>`;
     }
-    w.innerHTML+=`<div class="card ${bc}" data-name="${esc(d.name)}" data-did="${d.did}" onclick="if(!event.target.closest('button,.mode-popup'))openRoom(this.dataset.name)">
+    w.innerHTML+=`<div class="card" data-name="${esc(d.name)}" data-did="${d.did}" onclick="if(!event.target.closest('button,.mode-popup'))openRoom(this.dataset.name)">
       <div class="card-header"><span class="card-name">${esc(d.name)}</span>
         <div class="card-actions">
           <button class="card-plan-btn" onclick="openModal('${d.did}',this.closest('.card').dataset.name)">Planning</button>
@@ -688,20 +695,26 @@ let roomName=null,roomHours=24,roomChart=null;
 function openRoom(name){roomName=name;document.getElementById('room').classList.add('open');renderRoom();}
 function closeRoom(){roomName=null;document.getElementById('room').classList.remove('open');}
 // Consignes Confort / Eco : l'API attend des dixiemes de degre (185 = 18,5 °C)
+// Consignes envoyees mais pas encore relues : l'API renvoie l'ancienne valeur pendant
+// quelques dizaines de secondes, on affiche la valeur envoyee jusqu'a confirmation (3 min max)
+const pendingSet={};
+function setpointOf(n,k){const key=n+'|'+k,p=pendingSet[key],a=lastSnapshot[n];if(p&&a&&a[k]!==p.v&&Date.now()<p.until)return p.v;delete pendingSet[key];return a?a[k]:null;}
 function renderSetpoints(){
   const a=lastSnapshot[roomName],off=!token||!a?' disabled':'';
-  const row=(k,label)=>`<div><span>${label}</span><button class="btn btn-sm" onclick="stepSetpoint('${k}',-5)"${off}>&minus;</button><b>${a&&a[k]!=null?(a[k]/10).toFixed(1)+' °C':'--'}</b><button class="btn btn-sm" onclick="stepSetpoint('${k}',5)"${off}>+</button></div>`;
-  document.getElementById('room-set').innerHTML=row('cft_temp','Confort')+row('eco_temp','Eco')+(off?'<div><span>Actualisez pour modifier les consignes</span></div>':'');
+  const row=(k,label)=>{const v=setpointOf(roomName,k),wait=pendingSet[roomName+'|'+k]?' <small title="Envoyee, en attente de confirmation du radiateur">⏳</small>':'';return `<div><span>${label}</span><button class="btn btn-sm" onclick="stepSetpoint('${k}',-5)"${off}>&minus;</button><b>${v!=null?(v/10).toFixed(1)+' °C':'--'}${wait}</b><button class="btn btn-sm" onclick="stepSetpoint('${k}',5)"${off}>+</button></div>`;};
+  const fl=`<div><span>Etage</span><button class="btn btn-sm" onclick="stepFloor(-1)">&minus;</button><b>${floorName(floorOf(roomName))}</b><button class="btn btn-sm" onclick="stepFloor(1)">+</button></div>`;
+  document.getElementById('room-set').innerHTML=row('cft_temp','Confort')+row('eco_temp','Eco')+fl+(off?'<div><span>Actualisez pour modifier les consignes</span></div>':'');
 }
 async function stepSetpoint(k,delta){
   const name=roomName,a=lastSnapshot[name],d=devices.find(x=>x.name===name);if(!a||!d)return;
   // Bornes 7-30 °C, et Eco jamais au-dessus de Confort
-  const v=Math.min(Math.max(a[k]+delta,70,k==='cft_temp'?a.eco_temp:0),300,k==='eco_temp'?a.cft_temp:300);
-  if(v===a[k]){setStatus('Limite atteinte (Eco ≤ Confort, 7–30 °C).','warn');return;}
+  const cur=setpointOf(name,k),cft=setpointOf(name,'cft_temp'),eco=setpointOf(name,'eco_temp');
+  const v=Math.min(Math.max(cur+delta,70,k==='cft_temp'?eco:0),300,k==='eco_temp'?cft:300);
+  if(v===cur){setStatus('Limite atteinte (Eco ≤ Confort, 7–30 °C).','warn');return;}
   document.querySelectorAll('#room-set button').forEach(b=>b.disabled=true);
   setStatus(`<span class="spinner"></span>Consigne ${esc(name)} → ${(v/10).toFixed(1)} °C...`,'');
   let ok=false;try{ok=await sendAttr(d.did,{[k]:v});}catch(e){}
-  if(ok){a[k]=v;setStatus(`✓ ${esc(name)} : consigne ${k==='cft_temp'?'Confort':'Eco'} ${(v/10).toFixed(1)} °C`,'ok');retryRefresh(3);}
+  if(ok){pendingSet[name+'|'+k]={v,until:Date.now()+180000};setStatus(`✓ ${esc(name)} : consigne ${k==='cft_temp'?'Confort':'Eco'} ${(v/10).toFixed(1)} °C envoyee`,'ok');retryRefresh(6);}
   else setStatus('✗ Erreur envoi consigne a '+esc(name),'error');
   if(roomName===name)renderSetpoints();
 }
