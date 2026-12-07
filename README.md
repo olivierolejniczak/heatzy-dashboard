@@ -12,7 +12,7 @@ Self-hosted dashboard for [Heatzy Pilote Pro](https://heatzy.com/pilote-pro) sma
 - **Stacked heating chart** — See how many radiators are ON simultaneously
 - **Schedule viewer/editor** — 48-slot (30-min) weekly grid, decoded per official Heatzy OpenAPI 3 spec
 - **Mode override** — One-click mode change (Comfort/Eco/Frost/Off) with return-to-schedule
-- **365-day history** — JSON log (browser IndexedDB, plus read-only import of the collector file) with auto-purge, CSV export
+- **365-day history** — one CSV format (`heatzy_history.csv`, same columns as the collector): "Exporter historique" saves it, "Importer historique" merges it back (legacy JSON logs are still accepted)
 - **PWA files included** — Web manifest and service worker
 - **Per-radiator view** — Tap a card: temperature, humidity and heating periods over 24h, 7 or 30 days
 - **Heating heatmaps** — Weekday x hour, all radiators or one, plus heating-time ranking per radiator
@@ -42,7 +42,7 @@ Download the repository and open `index.html` in a modern browser, then enter yo
 
 ## Optional: background collector (Windows)
 
-`Heatzy-Collector.ps1` records readings to `heatzy_log.json` when the browser is closed. Load that file from the dashboard: it is read at each refresh and never modified.
+`Heatzy-Collector.ps1` records readings to `heatzy_log.json` when the browser is closed. Import that file from the dashboard with "Importer historique"; the dashboard never modifies it. Re-import after reloading the page to pick up new readings.
 
 ```powershell
 schtasks /Create /TN "HeatzyCollector" /TR "powershell.exe -NonInteractive -WindowStyle Hidden -File C:\path\to\Heatzy-Collector.ps1 -Email YOUR_EMAIL -Password YOUR_PASSWORD" /SC MINUTE /MO 5 /F /RU SYSTEM
