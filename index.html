@@ -146,6 +146,19 @@ tbody tr:last-child td{border-bottom:none}
 .tw-btn.active{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:500}
 .theme-btn{font-size:12px;padding:4px 10px;border:.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--muted);cursor:pointer;white-space:nowrap;transition:all .15s}
 .theme-btn:hover{border-color:var(--accent);color:var(--text)}
+.card[data-name]{cursor:pointer}
+.room{position:fixed;inset:0;z-index:50;background:var(--bg);overflow-y:auto;padding:14px;display:none}
+.room.open{display:block}
+.room-inner{max-width:900px;margin:0 auto}
+.room-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.room-title{font-size:17px;font-weight:500}
+.room-now{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px}
+.room-now b{display:block;font-size:22px;font-weight:500}
+.room-now span{font-size:11px;color:var(--muted)}
+.room-periods{display:flex;gap:6px;margin-bottom:10px}
+.room-chart{position:relative;height:260px;background:var(--surface);border-radius:var(--radius);padding:8px}
+.room-list{margin-top:12px;font-size:13px}
+.room-list div{display:flex;justify-content:space-between;padding:6px 0;border-bottom:.5px solid var(--border)}
 </style>
 </head>
 <body>
@@ -240,6 +253,20 @@ tbody tr:last-child td{border-bottom:none}
       <button class="btn" onclick="closeModalDirect()">Fermer</button>
       <button class="btn btn-primary" id="btn-save-sched" onclick="saveSched()">Enregistrer le planning</button>
     </div>
+  </div>
+</div>
+<div class="room" id="room">
+  <div class="room-inner">
+    <div class="room-head"><button class="btn" onclick="closeRoom()">&larr; Retour</button><span class="room-title" id="room-title"></span></div>
+    <div class="room-now" id="room-now"></div>
+    <div class="room-periods">
+      <button class="tw-btn room-btn active" data-h="24" onclick="setRoomPeriod(this)">24h</button>
+      <button class="tw-btn room-btn" data-h="168" onclick="setRoomPeriod(this)">7 jours</button>
+      <button class="tw-btn room-btn" data-h="720" onclick="setRoomPeriod(this)">30 jours</button>
+    </div>
+    <div class="room-chart"><canvas id="room-chart"></canvas></div>
+    <div class="chart-subtitle">Zones orange = radiateur en chauffe</div>
+    <div class="room-list" id="room-list"></div>
   </div>
 </div>
 <script>
@@ -475,6 +502,7 @@ async function doRefresh(){
     logEntries.push(entry);purge();await saveFallback();await readLog();updateLogInfo();
     renderCards(snap);updateCharts();updateTable();applyFilter();renderWeather();
     if(!timer)startTimer();
+    renderRoom();
     // Meteo toutes les 15 min (~3 refresh a 5 min)
     if(!weatherData||history.length%3===0) fetchWeather();
     const iv=parseInt(document.getElementById('inp-interval').value);
@@ -556,7 +584,7 @@ function renderCards(snap){
       const winPct=pts.length>0?Math.round(100*winPts/pts.length):0;
       statHtml=`<div class="card-sub card-stat">Chauffe ${pct}%${winPct>0?' · Fen. '+winPct+'%':''}</div>`;
     }
-    w.innerHTML+=`<div class="card ${bc}" data-name="${esc(d.name)}" data-did="${d.did}">
+    w.innerHTML+=`<div class="card ${bc}" data-name="${esc(d.name)}" data-did="${d.did}" onclick="if(!event.target.closest('button,.mode-popup'))openRoom(this.dataset.name)">
       <div class="card-header"><span class="card-name">${esc(d.name)}</span>
         <div class="card-actions">
           <button class="card-plan-btn" onclick="openModal('${d.did}',this.closest('.card').dataset.name)">Planning</button>
@@ -579,6 +607,56 @@ function renderCards(snap){
       <div class="card-indicators">${ind}</div>
     </div>`;
   });
+}
+
+// ── Vue par radiateur ───────────────────────────────────────────────────────
+let roomName=null,roomHours=24,roomChart=null;
+function openRoom(name){roomName=name;document.getElementById('room').classList.add('open');renderRoom();}
+function closeRoom(){roomName=null;document.getElementById('room').classList.remove('open');}
+function setRoomPeriod(btn){roomHours=parseInt(btn.dataset.h);document.querySelectorAll('.room-btn').forEach(b=>b.classList.toggle('active',b===btn));renderRoom();}
+// Periodes de chauffe : un releve "en chauffe" vaut jusqu'au suivant, sauf trou de collecte (5 min par defaut)
+function heatingPeriods(pts,gapMs,now){
+  const out=[];
+  pts.forEach((p,i)=>{
+    if(p.heat!==1)return;
+    const next=pts[i+1];
+    const end=next&&next.t-p.t<=gapMs?next.t:Math.min(p.t+300000,now);
+    const last=out[out.length-1];
+    if(last&&p.t<=last.end)last.end=Math.max(last.end,end);else out.push({start:p.t,end});
+  });
+  return out;
+}
+function fmtDuration(ms){const m=Math.round(ms/60000);return m<60?m+' min':Math.floor(m/60)+' h '+String(m%60).padStart(2,'0');}
+function fmtStamp(t){const d=new Date(t);return roomHours<=24?d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});}
+function renderRoom(){
+  if(!roomName)return;
+  const now=Date.now(),from=now-roomHours*3600000;
+  const gap=Math.max((parseInt(document.getElementById('inp-interval').value)||300)*2,900)*1000;
+  const pts=history.filter(h=>h.data[roomName]&&h.ts.getTime()>=from).map(h=>{const a=h.data[roomName];return{t:h.ts.getTime(),temp:a.cur_temp!=null?a.cur_temp/10:null,humi:a.cur_humi??null,heat:a.Heating_state};});
+  const periods=heatingPeriods(pts,gap,now);
+  const total=periods.reduce((s,p)=>s+p.end-p.start,0);
+  const last=pts[pts.length-1];
+  document.getElementById('room-title').textContent=roomName;
+  document.getElementById('room-now').innerHTML=
+    `<div><b>${last&&last.temp!=null?last.temp.toFixed(1)+' °C':'--'}</b><span>Temperature</span></div>`+
+    `<div><b>${last&&last.humi!=null?last.humi+' %':'--'}</b><span>Humidite</span></div>`+
+    `<div><b>${pts.length?fmtDuration(total):'--'}</b><span>En chauffe sur la periode (approx.)</span></div>`;
+  const line=key=>{const out=[];pts.forEach((p,i)=>{if(i&&p.t-pts[i-1].t>gap)out.push({x:p.t-1,y:null});out.push({x:p.t,y:p[key]});});return out;};
+  const bands={id:'heatBands',beforeDatasetsDraw(c){const{ctx,chartArea:a,scales:{x}}=c;ctx.save();ctx.fillStyle='rgba(216,90,48,.22)';periods.forEach(p=>{const l=Math.max(x.getPixelForValue(p.start),a.left),r=Math.min(x.getPixelForValue(p.end),a.right);if(r>l)ctx.fillRect(l,a.top,Math.max(r-l,1),a.bottom-a.top);});ctx.restore();}};
+  const color=isDark()?'#9c9a92':'#888780';
+  const ds=(label,key,c,axis)=>({label,data:line(key),borderColor:c,backgroundColor:c,borderWidth:1.8,pointRadius:0,yAxisID:axis,spanGaps:false});
+  if(roomChart)roomChart.destroy();
+  roomChart=new Chart(document.getElementById('room-chart'),{type:'line',plugins:[bands],
+    data:{datasets:[ds('Temperature (°C)','temp','#D85A30','y'),ds('Humidite (%)','humi','#378ADD','h')]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'nearest',axis:'x',intersect:false},
+      plugins:{legend:{labels:{color,boxWidth:12}},tooltip:{callbacks:{title:i=>i.length?fmtStamp(i[0].parsed.x):''}}},
+      scales:{x:{type:'linear',min:from,max:now,afterBuildTicks:ax=>{ax.ticks=[0,1,2,3,4].map(i=>({value:from+i*(now-from)/4}));},
+        ticks:{color,maxRotation:0,autoSkip:true,callback:v=>roomHours<=24?fmtStamp(v):new Date(v).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})}},
+        y:{position:'left',suggestedMin:15,suggestedMax:22,ticks:{color,callback:v=>v+'°'}},
+        h:{position:'right',min:0,max:100,grid:{drawOnChartArea:false},ticks:{color,callback:v=>v+'%'}}}}});
+  document.getElementById('room-list').innerHTML=periods.length
+    ?periods.slice(-20).reverse().map(p=>{const live=last&&last.heat===1&&p===periods[periods.length-1]&&now-last.t<=gap;return `<div><span>${fmtStamp(p.start)} &rarr; ${live?'en cours':fmtStamp(p.end)}</span><span>${fmtDuration((live?now:p.end)-p.start)}</span></div>`;}).join('')
+    :'<div><span>Aucune chauffe relevee sur la periode.</span></div>';
 }
 
 // ── Graphes ──────────────────────────────────────────────────────────────────
