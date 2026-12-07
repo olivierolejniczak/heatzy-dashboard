@@ -40,18 +40,6 @@ A single static HTML file (`index.html`) that calls the Heatzy (Gizwits) cloud A
 
 Download the repository and open `index.html` in a modern browser, then enter your Heatzy email and password in the toolbar. No build or install step.
 
-## Optional: background collector (Windows)
-
-`Heatzy-Collector.ps1` records readings to `heatzy_log.json` when the browser is closed. Import that file from the dashboard with "Importer historique"; the dashboard never modifies it. Re-import after reloading the page to pick up new readings.
-
-```powershell
-schtasks /Create /TN "HeatzyCollector" /TR "powershell.exe -NonInteractive -WindowStyle Hidden -File C:\path\to\Heatzy-Collector.ps1 -Email YOUR_EMAIL -Password YOUR_PASSWORD" /SC MINUTE /MO 5 /F /RU SYSTEM
-```
-
-Remove it with `schtasks /Delete /TN HeatzyCollector /F`.
-
-> **Warning:** this command stores your Heatzy password in clear text in the scheduled task.
-
 ## PWA installation (Android)
 
 Service workers require HTTPS (or `localhost`), so serve the folder over HTTPS, then use Chrome menu → **Add to home screen**.
@@ -93,7 +81,6 @@ Bits are read **right-to-left** (LSB first = first 30-min slot chronologically).
 ├── manifest.json          # PWA manifest
 ├── sw.js                  # Service worker
 ├── icon.svg               # App icon
-├── Heatzy-Collector.ps1   # Optional headless collector (PowerShell 5.1)
 ├── LICENSE
 └── README.md
 ```
@@ -101,7 +88,6 @@ Bits are read **right-to-left** (LSB first = first 30-min slot chronologically).
 ## Requirements
 
 - **Dashboard**: a modern browser (Chrome, Edge, Firefox). Chart.js loaded from CDN.
-- **Collector**: PowerShell 5.1+
 - **Heatzy account**: email + password (same as the Heatzy mobile app)
 
 ## Acknowledgments
