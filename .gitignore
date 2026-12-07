@@ -1,9 +1,4 @@
-# Generated files (created by New-HeatzyDashboard.ps1)
-Heatzy-Dashboard.html
-Heatzy-Collector.ps1
-manifest.json
-sw.js
-icon.svg
+# PNG icons generated locally from icon.svg
 icon-192.png
 icon-512.png
 
@@ -13,8 +8,6 @@ icon-512.png
 !manifest.json
 !package.json
 heatzy_session.json
-heatzy_log.json
-heatzy_collector.log
 
 # Credentials
 credentials
