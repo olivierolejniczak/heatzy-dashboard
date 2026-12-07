@@ -1,0 +1,21 @@
+# systemd unit for the Heatzy collector (Linux). See README "History collector".
+[Unit]
+Description=Heatzy collector - appends readings to heatzy_history.csv
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=heatzy
+Group=heatzy
+# HEATZY_EMAIL=... and HEATZY_PASSWORD=... (mode 600, owner heatzy)
+EnvironmentFile=/etc/heatzy/credentials
+ExecStart=/usr/bin/python3 /opt/heatzy/heatzy_collector.py --csv /var/lib/heatzy/heatzy_history.csv --interval 5
+StateDirectory=heatzy
+Restart=on-failure
+RestartSec=60s
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
