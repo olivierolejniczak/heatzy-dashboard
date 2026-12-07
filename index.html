@@ -1,34 +1,3 @@
-# ==============================================================================
-# New-HeatzyDashboard.ps1  v12.0
-# v12 : Graphe consigne vs reelle, gaps visibles, retry progressif, badge coherent
-# Decodage planning : doc officielle Heatzy OpenAPI 3
-#   00 = Confort  |  01 = Eco  |  10 = Hors-gel  |  11 = Arret
-#   Bits en ordre chronologique inverse
-# ==============================================================================
-[CmdletBinding()]
-param([Parameter(Mandatory=$false)][string]$OutputDir=$PSScriptRoot)
-Set-StrictMode -Version Latest; $ErrorActionPreference='Stop'
-
-$CollectorScript = @'
-[CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$Email,[Parameter(Mandatory=$true)][string]$Password,
-      [Parameter(Mandatory=$false)][string]$LogPath="$PSScriptRoot\heatzy_log.json",
-      [Parameter(Mandatory=$false)][int]$MaxDays=365)
-Set-StrictMode -Version Latest; $ErrorActionPreference='Stop'
-$API="https://euapi.gizwits.com"; $AID="c70a66ff039d41b4a220e198b0fcc8b3"
-function WL{param([string]$M)"[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] $M"|Out-File "$PSScriptRoot\heatzy_collector.log" -Append -Encoding UTF8}
-try{$B=@{username=$Email;password=$Password;lang="fr"}|ConvertTo-Json;$R=Invoke-RestMethod -Uri "$API/app/login" -Method POST -Headers @{"X-Gizwits-Application-Id"=$AID;"Content-Type"="application/json"} -Body $B;$T=$R.token;WL "Auth OK"}catch{WL "ERR Auth:$_";exit 1}
-$H=@{"X-Gizwits-Application-Id"=$AID;"X-Gizwits-User-token"=$T}
-try{$D=(Invoke-RestMethod -Uri "$API/app/bindings?limit=30&skip=0" -Method GET -Headers $H).devices;WL "$($D.Count) appareils"}catch{WL "ERR:$_";exit 1}
-$S=@{}
-foreach($d in $D){try{$A=(Invoke-RestMethod -Uri "$API/app/devdata/$($d.did)/latest" -Method GET -Headers $H).attr;$S[$d.dev_alias]=@{cur_temp=$A.cur_temp;cur_humi=$A.cur_humi;cur_mode=$A.cur_mode;Heating_state=$A.Heating_state;window_switch=$A.window_switch;cft_temp=$A.cft_temp;eco_temp=$A.eco_temp;timer_switch=$A.timer_switch;derog_mode=$A.derog_mode;derog_time=$A.derog_time}}catch{WL "WARN $($d.dev_alias):$_"}}
-$L=@();if(Test-Path $LogPath){try{$L=Get-Content $LogPath -Encoding UTF8 -Raw|ConvertFrom-Json;if(-not $L){$L=@()}}catch{$L=@()}}
-$C=(Get-Date).AddDays(-$MaxDays);$L=@($L|Where-Object{[datetime]$_.ts -ge $C})
-$L+=[PSCustomObject]@{ts=(Get-Date).ToString("yyyy-MM-dd HH:mm:ss");data=$S}
-try{$L|ConvertTo-Json -Depth 6 -Compress|Out-File $LogPath -Encoding UTF8 -Force;WL "OK $($L.Count)"}catch{WL "ERR:$_";exit 1}
-'@
-
-$Html = @'
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -77,7 +46,7 @@ h1{font-size:18px;font-weight:500;margin-bottom:20px}
 #status.ok{color:var(--success)}#status.error{color:var(--danger)}#status.warn{color:var(--warn)}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:10px;margin-bottom:24px}
 .card{background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius);padding:14px 15px}
-.card.mode-cft{border-left:3px solid var(--cft)}.card.mode-eco{border-left:3px solid var(--eco)}.card.mode-fro{border-left:3px solid var(--hg)}
+.floor-head{grid-column:1/-1;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:6px 0 -2px}
 .card-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 .card-name{font-size:10px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
 .card-actions{display:flex;align-items:center;gap:5px;position:relative}
@@ -177,6 +146,33 @@ tbody tr:last-child td{border-bottom:none}
 .tw-btn.active{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:500}
 .theme-btn{font-size:12px;padding:4px 10px;border:.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--muted);cursor:pointer;white-space:nowrap;transition:all .15s}
 .theme-btn:hover{border-color:var(--accent);color:var(--text)}
+.card[data-name]{cursor:pointer}
+.room{position:fixed;inset:0;z-index:50;background:var(--bg);overflow-y:auto;padding:14px;display:none}
+.room.open{display:block}
+.room-inner{max-width:900px;margin:0 auto}
+.room-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.room-title{font-size:17px;font-weight:500}
+.room-now{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px}
+.room-now b{display:block;font-size:22px;font-weight:500}
+.room-now span{font-size:11px;color:var(--muted)}
+.room-set{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px;font-size:13px}
+.room-set div{display:flex;align-items:center;gap:6px}
+.room-set b{min-width:56px;text-align:center;font-size:16px;font-weight:500}
+.room-periods{display:flex;gap:6px;margin-bottom:10px}
+.room-chart{position:relative;height:260px;background:var(--surface);border-radius:var(--radius);padding:8px}
+.room-list{margin-top:12px;font-size:13px}
+.room-list div{display:flex;justify-content:space-between;padding:6px 0;border-bottom:.5px solid var(--border)}
+.hm{display:grid;grid-template-columns:30px repeat(24,minmax(0,1fr));gap:2px;margin-top:8px}
+.hm span{font-size:9px;color:var(--muted);line-height:16px;white-space:nowrap}
+.hm i{height:16px;border-radius:2px;cursor:pointer;border:1px solid transparent}
+.hm i.nodata{border:1px dashed var(--border);cursor:default}
+.hm i.sel{border-color:var(--text)}
+.hm-info{font-size:12px;color:var(--muted);margin-top:6px;min-height:18px}
+.hm-ctrl{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.hm-ctrl select{font-size:12px;padding:3px 8px;border:.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text)}
+.rank{display:grid;grid-template-columns:minmax(70px,max-content) 1fr 44px;gap:6px 8px;align-items:center;margin-top:10px;font-size:12px}
+.rank .track{height:10px}.rank .bar{height:10px;border-radius:0 4px 4px 0;background:#D85A30}
+.rank .val{text-align:right}
 </style>
 </head>
 <body>
@@ -193,14 +189,15 @@ tbody tr:last-child td{border-bottom:none}
   </select>
   <div class="sep"></div>
   <button class="btn btn-primary" onclick="doRefresh()">Actualiser</button>
-  <button class="btn" onclick="openFilePicker()">Importer log</button>
+  <button class="btn" onclick="openFilePicker()">Importer historique</button>
+  <input type="file" id="inp-import" accept=".csv,.json" hidden onchange="importFile(this)">
   <button class="btn btn-danger" onclick="clearAll()">Effacer</button>
   <div class="sep"></div>
   <button class="theme-btn" id="btn-theme" onclick="cycleTheme()">Systeme</button>
 </div>
 <div class="log-bar">
   <div class="log-info" id="log-info">Aucun fichier log charge.</div>
-  <button class="btn btn-sm" onclick="downloadLog()">Exporter CSV</button>
+  <button class="btn btn-sm" onclick="downloadLog()">Exporter historique</button>
   <div class="log-sep"></div>
   <div class="wx-bar" id="wx-bar"></div>
 </div>
@@ -245,6 +242,58 @@ tbody tr:last-child td{border-bottom:none}
   </div>
   <div class="chart-container-sm"><canvas id="chart-window"></canvas></div>
 </div>
+<div class="chart-wrap">
+  <div class="chart-header"><span class="chart-title">Quand chauffe-t-on ? Tous les radiateurs</span>
+    <div class="hm-ctrl" id="hm-periods">
+      <button class="tw-btn" data-h="168" onclick="setHeatPeriod(this)">7 jours</button>
+      <button class="tw-btn active" data-h="720" onclick="setHeatPeriod(this)">30 jours</button>
+      <button class="tw-btn" data-h="8760" onclick="setHeatPeriod(this)">1 an</button>
+    </div></div>
+  <div class="hm" id="hm-all"></div>
+  <div class="hm-info" id="hm-all-info"></div>
+</div>
+<div class="chart-wrap">
+  <div class="chart-header"><span class="chart-title">Quand chauffe-t-on ? Par radiateur</span>
+    <div class="hm-ctrl"><select id="hm-select" onchange="renderHeat()"></select></div></div>
+  <div class="hm" id="hm-one"></div>
+  <div class="hm-info" id="hm-one-info"></div>
+</div>
+<div class="chart-wrap">
+  <div class="chart-header"><span class="chart-title">Temps en chauffe par radiateur (%)</span>
+    <div class="hm-ctrl" id="rank-periods">
+      <button class="tw-btn active" data-h="24" onclick="setRankPeriod(this)">24h</button>
+      <button class="tw-btn" data-h="168" onclick="setRankPeriod(this)">7 jours</button>
+      <button class="tw-btn" data-h="720" onclick="setRankPeriod(this)">30 jours</button>
+    </div></div>
+  <div class="rank" id="rank"></div>
+</div>
+<div class="section-title">Analyses</div>
+<div class="hm-ctrl" id="ana-periods" style="margin-bottom:10px">
+  <button class="tw-btn" data-h="168" onclick="setAnaPeriod(this)">7 jours</button>
+  <button class="tw-btn active" data-h="720" onclick="setAnaPeriod(this)">30 jours</button>
+  <button class="tw-btn" data-h="2160" onclick="setAnaPeriod(this)">90 jours</button>
+</div>
+<div class="chart-wrap">
+  <div class="chart-title">Chauffe par jour selon la temperature exterieure</div>
+  <div class="chart-subtitle">Un point = un jour releve au moins 18 h. Vertical : heures de chauffe cumulees des radiateurs</div>
+  <div class="chart-container"><canvas id="chart-weather"></canvas></div>
+  <div class="hm-info" id="weather-info"></div>
+</div>
+<div class="chart-wrap">
+  <div class="chart-title">Refroidissement par piece (&deg;C perdus par heure)</div>
+  <div class="chart-subtitle">Mediane des arrets d'au moins 1 h, fenetre fermee. Plus la barre est longue, plus la piece perd vite</div>
+  <div class="rank" id="ana-cool"></div>
+</div>
+<div class="chart-wrap">
+  <div class="chart-title">Temps sous la consigne Confort</div>
+  <div class="chart-subtitle">Part du temps en mode Confort a plus de 0,5 &deg;C sous la consigne</div>
+  <div class="rank" id="ana-under"></div>
+</div>
+<div class="chart-wrap">
+  <div class="chart-title">Chauffe fenetre ouverte</div>
+  <div class="chart-subtitle">Duree approximative sur la periode</div>
+  <div class="rank" id="ana-window"></div>
+</div>
 <div class="section-title">Releves (50 derniers)</div>
 <div class="table-wrap">
   <table><thead><tr id="table-head"><th>Heure</th></tr></thead><tbody id="table-body"></tbody></table>
@@ -271,6 +320,21 @@ tbody tr:last-child td{border-bottom:none}
       <button class="btn" onclick="closeModalDirect()">Fermer</button>
       <button class="btn btn-primary" id="btn-save-sched" onclick="saveSched()">Enregistrer le planning</button>
     </div>
+  </div>
+</div>
+<div class="room" id="room">
+  <div class="room-inner">
+    <div class="room-head"><button class="btn" onclick="closeRoom()">&larr; Retour</button><span class="room-title" id="room-title"></span></div>
+    <div class="room-now" id="room-now"></div>
+    <div class="room-set" id="room-set"></div>
+    <div class="room-periods">
+      <button class="tw-btn room-btn active" data-h="24" onclick="setRoomPeriod(this)">24h</button>
+      <button class="tw-btn room-btn" data-h="168" onclick="setRoomPeriod(this)">7 jours</button>
+      <button class="tw-btn room-btn" data-h="720" onclick="setRoomPeriod(this)">30 jours</button>
+    </div>
+    <div class="room-chart"><canvas id="room-chart"></canvas></div>
+    <div class="chart-subtitle">Zones orange = radiateur en chauffe</div>
+    <div class="room-list" id="room-list"></div>
   </div>
 </div>
 <script>
@@ -317,13 +381,18 @@ const MAX_DAYS=365,MAX_PTS=MAX_DAYS*288;
 const COLORS=['#378ADD','#1D9E75','#D85A30','#D4537E','#7F77DD','#BA7517','#E24B4A'];
 const DAYS=['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'];
 
-let token=null,devices=[],activeFilter=new Set(),history=[],logEntries=[],fileHandle=null;
+let token=null,devices=[],activeFilter=new Set(),history=[],logEntries=[];
 let chartTemp=null,chartHumi=null,chartEvents=null,chartWindow=null,timer=null,headersBuilt=false;
 let modalDid=null,schedState={},lastSnapshot={},debugMode=false;
 let weatherData=null,weatherHistory=[];
 
 // ── Meteo Open-Meteo (gratuit, sans cle API) ────────────────────────────────
 // Pas de coordonnees par defaut — l'utilisateur doit configurer sa localisation
+const LSFL='heatzy_floors';
+let floors={};try{floors=JSON.parse(localStorage.getItem(LSFL))||{};}catch(e){}
+const floorOf=n=>floors[n]||0;
+const floorName=f=>f===0?'Rez-de-chaussee':f<0?'Sous-sol'+(f<-1?' '+(-f):''):'Etage '+f;
+function stepFloor(delta){const f=Math.min(Math.max(floorOf(roomName)+delta,-3),9);if(f)floors[roomName]=f;else delete floors[roomName];try{localStorage.setItem(LSFL,JSON.stringify(floors));}catch(e){}renderSetpoints();renderCards(lastSnapshot);document.querySelectorAll('.card[data-name]').forEach(el=>{el.style.display=activeFilter.has(el.dataset.name)?'':'none';});}
 const LSLAT='heatzy_lat',LSLON='heatzy_lon',LSLOC='heatzy_loc';
 function hasCoords(){return localStorage.getItem(LSLAT)&&localStorage.getItem(LSLON);}
 function getCoords(){return{lat:parseFloat(localStorage.getItem(LSLAT)),lon:parseFloat(localStorage.getItem(LSLON))};}
@@ -340,7 +409,7 @@ async function configLocation(){
     localStorage.setItem(LSLAT,loc.latitude);
     localStorage.setItem(LSLON,loc.longitude);
     localStorage.setItem(LSLOC,loc.name+(loc.admin1?', '+loc.admin1:''));
-    await fetchWeather();
+    await fetchWeather();renderAnalyses();
   }catch(e){alert('Erreur geocodage: '+e.message);}
 }
 
@@ -377,11 +446,11 @@ function renderWeather(){
       if(Math.abs(delta)>Math.abs(maxDeltaVal)){maxDeltaVal=delta;maxDelta=d.name;}
     });
   }
-  const deltaHtml=maxDelta?`<span class="wx-delta ${maxDeltaVal>0?'wx-delta-cold':'wx-delta-warm'}">${maxDelta} ${maxDeltaVal>0?'+':''}${maxDeltaVal.toFixed(1)}°C</span>`:'';
+  const deltaHtml=maxDelta?`<span class="wx-delta ${maxDeltaVal>0?'wx-delta-cold':'wx-delta-warm'}">Plus gros ecart avec l'exterieur : ${esc(maxDelta)} ${maxDeltaVal>0?'+':''}${maxDeltaVal.toFixed(1)}°C</span>`:'';
   document.getElementById('wx-bar').innerHTML=
     `<span class="wx-icon">${WX_CODES[w.weather_code]||'?'}</span>`+
     `<span class="wx-temp">${w.temperature_2m.toFixed(1)}°C</span>`+
-    `<span class="wx-detail">${locName}</span>`+
+    `<span class="wx-detail">${esc(locName)}</span>`+
     `<span class="wx-detail">Ressenti ${w.apparent_temperature.toFixed(0)}°C</span>`+
     `<span class="wx-detail">${w.wind_speed_10m.toFixed(0)} km/h ${dirs[di]}</span>`+
     deltaHtml+
@@ -439,17 +508,24 @@ function slotKey(day,slot){return day+'_'+slot}
 
 // ── Utils ───────────────────────────────────────────────────────────────────
 function setStatus(msg,cls){const el=document.getElementById('status');el.innerHTML=msg;el.className=cls||''}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function fmtTime(d){return d instanceof Date?d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):String(d).substring(11,19)}
-function fmtISO(d){return d.toISOString().replace('T',' ').substring(0,19)}
+// Heure locale, comme le collecteur : new Date('AAAA-MM-JJ HH:mm:ss') relit en local
+function fmtISO(d){const p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds())}
 
 // ── Identifiants ─────────────────────────────────────────────────────────────
 function loadCred(){try{const r=localStorage.getItem(LSR)==='1';document.getElementById('chk-remember').checked=r;if(r){document.getElementById('inp-email').value=localStorage.getItem(LSE)||'';document.getElementById('inp-pass').value=localStorage.getItem(LSP)||'';}}catch(e){}}
 function saveCred(){try{const r=document.getElementById('chk-remember').checked;localStorage.setItem(LSR,r?'1':'0');if(r){localStorage.setItem(LSE,document.getElementById('inp-email').value.trim());localStorage.setItem(LSP,document.getElementById('inp-pass').value);}else{localStorage.removeItem(LSE);localStorage.removeItem(LSP);}}catch(e){}}
 
 // ── Log fichier ──────────────────────────────────────────────────────────────
-async function openFilePicker(){try{if(!window.showOpenFilePicker){await loadFallback();return;}const[fh]=await window.showOpenFilePicker({types:[{description:'Heatzy JSON',accept:{'application/json':['.json']}}],multiple:false});fileHandle=fh;await readLog();}catch(e){if(e.name!=='AbortError')setStatus('Erreur ouverture:'+e.message,'error');}}
-async function readLog(){if(!fileHandle)return;try{const f=await fileHandle.getFile();logEntries=JSON.parse(await f.text())||[];purge();rebuildHistory();updateLogInfo();}catch(e){setStatus('Erreur lecture:'+e.message,'error');}}
-async function writeLog(){if(!fileHandle){await saveFallback();return;}try{const w=await fileHandle.createWritable();await w.write(JSON.stringify(logEntries));await w.close();}catch(e){await saveFallback();}}
+function openFilePicker(){document.getElementById('inp-import').click();}
+// Un seul format d'historique : le CSV du collecteur (heatzy_history.csv). L'ancien JSON reste lisible.
+const CSV_FIELDS=['cur_temp_c','cur_humi_pct','cur_mode','heating','window_open','cft_temp_c','eco_temp_c','timer_switch','derog_mode','derog_time'];
+function parseHistoryCsv(text){const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(l=>l.trim());const head=lines.shift().split(';');const names=head.filter(c=>c.endsWith('_cur_temp_c')).map(c=>c.slice(0,-11));const idx=Object.fromEntries(head.map((c,i)=>[c,i]));const num=v=>v===undefined||v===''?undefined:Number(v);const t10=v=>v===undefined||v===''?undefined:Math.round(Number(v)*10);
+return lines.map(l=>{const v=l.split(';');const g=(n,f)=>v[idx[n+'_'+f]];const data={};names.forEach(n=>{if(g(n,'cur_temp_c')===undefined||g(n,'cur_temp_c')==='')return;data[n]={cur_temp:t10(g(n,'cur_temp_c')),cur_humi:num(g(n,'cur_humi_pct')),cur_mode:g(n,'cur_mode'),Heating_state:num(g(n,'heating')),window_switch:num(g(n,'window_open')),cft_temp:t10(g(n,'cft_temp_c')),eco_temp:t10(g(n,'eco_temp_c')),timer_switch:num(g(n,'timer_switch'))??-1,derog_mode:num(g(n,'derog_mode'))??0,derog_time:num(g(n,'derog_time'))??0};});return{ts:v[0],data};}).filter(e=>/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(e.ts));}
+async function importFile(inp){const f=inp.files[0];inp.value='';if(!f)return;try{const t=await f.text();const n0=logEntries.length;mergeLog(t.trim().startsWith('[')||t.trim().startsWith('{')?[].concat(JSON.parse(t)||[]):parseHistoryCsv(t));purge();await saveFallback();rebuildHistory();updateLogInfo();setStatus((logEntries.length-n0)+' releves ajoutes depuis '+f.name,'');}catch(e){setStatus('Erreur lecture:'+e.message,'error');}}
+// Le fichier importe appartient au collecteur : lecture seule, jamais reecrit
+function mergeLog(entries){const m=new Map(logEntries.map(e=>[e.ts,e]));entries.forEach(e=>m.set(e.ts,e));logEntries=[...m.values()].sort((a,b)=>a.ts.localeCompare(b.ts));}
 // ── IndexedDB (repli quand pas de File System Access API) ──────────────────
 // Remplace localStorage : pas de limite ~5Mo, pas besoin de tronquer l'historique.
 const IDB_NAME='heatzy-db',IDB_STORE='kv',IDB_KEY='log';
@@ -460,16 +536,16 @@ async function idbDel(k){try{const db=await idbOpen();await new Promise((res,rej
 async function migrateLegacyLocalStorage(){try{const r=localStorage.getItem(LSL);if(!r)return;logEntries=JSON.parse(r)||[];purge();await idbSet(IDB_KEY,logEntries);localStorage.removeItem(LSL);rebuildHistory();updateLogInfo();}catch(e){}}
 async function loadFallback(){const r=await idbGet(IDB_KEY);if(r&&r.length){logEntries=r;purge();rebuildHistory();updateLogInfo();}else{await migrateLegacyLocalStorage();}}
 async function saveFallback(){await idbSet(IDB_KEY,logEntries);}
-function purge(){const c=new Date();c.setDate(c.getDate()-MAX_DAYS);const cs=c.toISOString().replace('T',' ').substring(0,19);logEntries=logEntries.filter(e=>e.ts>=cs);}
+function purge(){const c=new Date();c.setDate(c.getDate()-MAX_DAYS);const cs=fmtISO(c);logEntries=logEntries.filter(e=>e.ts>=cs);}
 function updateLogInfo(){const el=document.getElementById('log-info');if(!logEntries.length){el.textContent='Aucun releve.';el.className='log-info';return;}el.textContent=logEntries.length+' releves · '+logEntries[0].ts.substring(0,10)+' -> '+logEntries[logEntries.length-1].ts.substring(0,10);el.className='log-info active';}
-function rebuildHistory(){if(!devices.length||!logEntries.length)return;history=logEntries.slice(-MAX_PTS).map(e=>({ts:new Date(e.ts),data:e.data||{}}));if(chartTemp){updateCharts();updateTable();}}
+function rebuildHistory(){if(!devices.length||!logEntries.length)return;const out=new Map(history.map(h=>[fmtISO(h.ts),h.outTemp]));history=logEntries.slice(-MAX_PTS).map(e=>({ts:new Date(e.ts),data:e.data||{},outTemp:out.get(e.ts)}));if(chartTemp){updateCharts();updateTable();renderHeat();}}
 
 // ── Filtre ───────────────────────────────────────────────────────────────────
 function buildFilterBar(){
   document.getElementById('filter-bar').style.display='flex';
   document.getElementById('filter-chips').innerHTML='';
   try{const s=localStorage.getItem(LSF);activeFilter=s?new Set(JSON.parse(s)):new Set(devices.map(d=>d.name));}catch(e){activeFilter=new Set(devices.map(d=>d.name));}
-  devices.forEach((d,i)=>{const chip=document.createElement('label');chip.className='filter-chip'+(activeFilter.has(d.name)?' active':'');chip.innerHTML=`<input type="checkbox" ${activeFilter.has(d.name)?'checked':''}/><span class="chip-dot" style="background:${COLORS[i%COLORS.length]}"></span>${d.name}`;chip.querySelector('input').addEventListener('change',e=>{e.target.checked?activeFilter.add(d.name):activeFilter.delete(d.name);chip.classList.toggle('active',e.target.checked);saveFilter();applyFilter();});document.getElementById('filter-chips').appendChild(chip);});
+  devices.forEach((d,i)=>{const chip=document.createElement('label');chip.className='filter-chip'+(activeFilter.has(d.name)?' active':'');chip.innerHTML=`<input type="checkbox" ${activeFilter.has(d.name)?'checked':''}/><span class="chip-dot" style="background:${COLORS[i%COLORS.length]}"></span>${esc(d.name)}`;chip.querySelector('input').addEventListener('change',e=>{e.target.checked?activeFilter.add(d.name):activeFilter.delete(d.name);chip.classList.toggle('active',e.target.checked);saveFilter();applyFilter();});document.getElementById('filter-chips').appendChild(chip);});
 }
 function filterAll(s){devices.forEach(d=>s?activeFilter.add(d.name):activeFilter.delete(d.name));document.querySelectorAll('#filter-chips .filter-chip').forEach(c=>{c.classList.toggle('active',s);c.querySelector('input').checked=s;});saveFilter();applyFilter();}
 function saveFilter(){try{localStorage.setItem(LSF,JSON.stringify([...activeFilter]));}catch(e){}}
@@ -477,6 +553,7 @@ function applyFilter(){
   document.querySelectorAll('.card[data-name]').forEach(el=>{el.style.display=activeFilter.has(el.dataset.name)?'':'none';});
   if(chartTemp){devices.forEach((d,i)=>{const v=activeFilter.has(d.name);chartTemp.data.datasets[i*2].hidden=!v;chartTemp.data.datasets[i*2+1].hidden=!v;chartHumi.data.datasets[i].hidden=!v;chartEvents.data.datasets[i].hidden=!v;chartWindow.data.datasets[i].hidden=!v;});chartTemp.update('none');chartHumi.update('none');chartEvents.update('none');chartWindow.update('none');}
   updateTableVis();
+  renderHeat();
 }
 function updateTableVis(){document.querySelectorAll('#table-head th').forEach((th,i)=>{if(i===0)return;const di=Math.floor((i-1)/7);if(di<devices.length)th.style.display=activeFilter.has(devices[di].name)?'':'none';});document.querySelectorAll('#table-body tr').forEach(tr=>{Array.from(tr.cells).forEach((td,i)=>{if(i===0)return;const di=Math.floor((i-1)/7);if(di<devices.length)td.style.display=activeFilter.has(devices[di].name)?'':'none';});});}
 
@@ -500,8 +577,10 @@ async function doRefresh(){
     const outTemp=weatherData?weatherData.temperature_2m:null;
     history.push({ts:now,data:snap,outTemp});if(history.length>MAX_PTS)history.shift();
     const entry={ts:fmtISO(now),data:{}};devices.forEach(d=>{const a=snap[d.name];if(a)entry.data[d.name]={cur_temp:a.cur_temp,cur_humi:a.cur_humi,cur_mode:a.cur_mode,Heating_state:a.Heating_state,window_switch:a.window_switch,cft_temp:a.cft_temp,eco_temp:a.eco_temp,timer_switch:a.timer_switch??-1,derog_mode:a.derog_mode??0,derog_time:a.derog_time??0};});
-    logEntries.push(entry);purge();await writeLog();updateLogInfo();
+    logEntries.push(entry);purge();await saveFallback();updateLogInfo();
     renderCards(snap);updateCharts();updateTable();applyFilter();renderWeather();
+    if(!timer)startTimer();
+    renderRoom();
     // Meteo toutes les 15 min (~3 refresh a 5 min)
     if(!weatherData||history.length%3===0) fetchWeather();
     const iv=parseInt(document.getElementById('inp-interval').value);
@@ -537,15 +616,18 @@ function getPlannedMode(snap){
 function renderCards(snap){
   const w=document.getElementById('cards-container');w.innerHTML='';
   const filtered=getFilteredHistory();
-  devices.forEach(d=>{
+  // Regroupement par etage (reglable dans la vue radiateur), puis ordre alphabetique
+  const sorted=[...devices].sort((x,y)=>floorOf(x.name)-floorOf(y.name)||x.name.localeCompare(y.name,'fr'));
+  const multi=new Set(sorted.map(d=>floorOf(d.name))).size>1;let lastFloor=null;
+  sorted.forEach(d=>{
     const a=snap[d.name];if(!a)return;
+    if(multi&&floorOf(d.name)!==lastFloor){lastFloor=floorOf(d.name);w.innerHTML+=`<div class="floor-head">${floorName(lastFloor)}</div>`;}
     const heating=a.Heating_state===1,winOpen=a.window_switch===1;
     const ic=getModeIcon(a.cur_mode);
     // Consigne selon mode : Confort→cft_temp, Eco→eco_temp, Hors-gel→7°C fixe, Arret→--
     const csg=a.cur_mode==='cft'?(a.cft_temp/10).toFixed(0)
              :a.cur_mode==='eco'?(a.eco_temp/10).toFixed(0)
              :a.cur_mode==='fro'?'7':'--';
-    const bc=a.cur_mode==='cft'?'mode-cft':a.cur_mode==='eco'?'mode-eco':'mode-fro';
     let ind='';
     // Indicateur Planning vs Manuel
     const isProg=(a.timer_switch===1);
@@ -583,18 +665,18 @@ function renderCards(snap){
       const winPct=pts.length>0?Math.round(100*winPts/pts.length):0;
       statHtml=`<div class="card-sub card-stat">Chauffe ${pct}%${winPct>0?' · Fen. '+winPct+'%':''}</div>`;
     }
-    w.innerHTML+=`<div class="card ${bc}" data-name="${d.name}" data-did="${d.did}">
-      <div class="card-header"><span class="card-name">${d.name}</span>
+    w.innerHTML+=`<div class="card" data-name="${esc(d.name)}" data-did="${d.did}" onclick="if(!event.target.closest('button,.mode-popup'))openRoom(this.dataset.name)">
+      <div class="card-header"><span class="card-name">${esc(d.name)}</span>
         <div class="card-actions">
-          <button class="card-plan-btn" onclick="openModal('${d.did}','${d.name}')">Planning</button>
+          <button class="card-plan-btn" onclick="openModal('${d.did}',this.closest('.card').dataset.name)">Planning</button>
           <button class="card-plan-btn" onclick="toggleModePopup(event,'pop-${d.did}')">Mode</button>
           <div class="mode-popup" id="pop-${d.did}">
-            <button class="mode-popup-btn m-prog" onclick="doReturnProg('${d.did}','${d.name}',this)">↩ Retour prog</button>
+            <button class="mode-popup-btn m-prog" onclick="doReturnProg('${d.did}',this.closest('.card').dataset.name,this)">↩ Retour prog</button>
             <div style="height:1px;background:var(--border);margin:2px 0"></div>
-            <button class="mode-popup-btn m-cft${a.cur_mode==='cft'?' current':''}" onclick="doOverride('${d.did}','${d.name}','cft',this)">☀ Confort${a.cur_mode==='cft'?' ●':''}</button>
-            <button class="mode-popup-btn m-eco${a.cur_mode==='eco'?' current':''}" onclick="doOverride('${d.did}','${d.name}','eco',this)">☽ Eco${a.cur_mode==='eco'?' ●':''}</button>
-            <button class="mode-popup-btn m-fro${a.cur_mode==='fro'?' current':''}" onclick="doOverride('${d.did}','${d.name}','fro',this)">❄ Hors-gel${a.cur_mode==='fro'?' ●':''}</button>
-            <button class="mode-popup-btn m-stop${a.cur_mode==='stop'?' current':''}" onclick="doOverride('${d.did}','${d.name}','stop',this)">⊘ Arret${a.cur_mode==='stop'?' ●':''}</button>
+            <button class="mode-popup-btn m-cft${a.cur_mode==='cft'?' current':''}" onclick="doOverride('${d.did}',this.closest('.card').dataset.name,'cft',this)">☀ Confort${a.cur_mode==='cft'?' ●':''}</button>
+            <button class="mode-popup-btn m-eco${a.cur_mode==='eco'?' current':''}" onclick="doOverride('${d.did}',this.closest('.card').dataset.name,'eco',this)">☽ Eco${a.cur_mode==='eco'?' ●':''}</button>
+            <button class="mode-popup-btn m-fro${a.cur_mode==='fro'?' current':''}" onclick="doOverride('${d.did}',this.closest('.card').dataset.name,'fro',this)">❄ Hors-gel${a.cur_mode==='fro'?' ●':''}</button>
+            <button class="mode-popup-btn m-stop${a.cur_mode==='stop'?' current':''}" onclick="doOverride('${d.did}',this.closest('.card').dataset.name,'stop',this)">⊘ Arret${a.cur_mode==='stop'?' ●':''}</button>
           </div>
           <span class="mode-icon ${ic.cls}">${ic.svg}</span>
         </div>
@@ -606,6 +688,80 @@ function renderCards(snap){
       <div class="card-indicators">${ind}</div>
     </div>`;
   });
+}
+
+// ── Vue par radiateur ───────────────────────────────────────────────────────
+let roomName=null,roomHours=24,roomChart=null;
+function openRoom(name){roomName=name;document.getElementById('room').classList.add('open');renderRoom();}
+function closeRoom(){roomName=null;document.getElementById('room').classList.remove('open');}
+// Consignes Confort / Eco : l'API attend des dixiemes de degre (185 = 18,5 °C)
+// Consignes envoyees mais pas encore relues : l'API renvoie l'ancienne valeur pendant
+// quelques dizaines de secondes, on affiche la valeur envoyee jusqu'a confirmation (3 min max)
+const pendingSet={};
+function setpointOf(n,k){const key=n+'|'+k,p=pendingSet[key],a=lastSnapshot[n];if(p&&a&&a[k]!==p.v&&Date.now()<p.until)return p.v;delete pendingSet[key];return a?a[k]:null;}
+function renderSetpoints(){
+  const a=lastSnapshot[roomName],off=!token||!a?' disabled':'';
+  const row=(k,label)=>{const v=setpointOf(roomName,k),wait=pendingSet[roomName+'|'+k]?' <small title="Envoyee, en attente de confirmation du radiateur">⏳</small>':'';return `<div><span>${label}</span><button class="btn btn-sm" onclick="stepSetpoint('${k}',-5)"${off}>&minus;</button><b>${v!=null?(v/10).toFixed(1)+' °C':'--'}${wait}</b><button class="btn btn-sm" onclick="stepSetpoint('${k}',5)"${off}>+</button></div>`;};
+  const fl=`<div><span>Etage</span><button class="btn btn-sm" onclick="stepFloor(-1)">&minus;</button><b>${floorName(floorOf(roomName))}</b><button class="btn btn-sm" onclick="stepFloor(1)">+</button></div>`;
+  document.getElementById('room-set').innerHTML=row('cft_temp','Confort')+row('eco_temp','Eco')+fl+(off?'<div><span>Actualisez pour modifier les consignes</span></div>':'');
+}
+async function stepSetpoint(k,delta){
+  const name=roomName,a=lastSnapshot[name],d=devices.find(x=>x.name===name);if(!a||!d)return;
+  // Bornes 7-30 °C, et Eco jamais au-dessus de Confort
+  const cur=setpointOf(name,k),cft=setpointOf(name,'cft_temp'),eco=setpointOf(name,'eco_temp');
+  const v=Math.min(Math.max(cur+delta,70,k==='cft_temp'?eco:0),300,k==='eco_temp'?cft:300);
+  if(v===cur){setStatus('Limite atteinte (Eco ≤ Confort, 7–30 °C).','warn');return;}
+  document.querySelectorAll('#room-set button').forEach(b=>b.disabled=true);
+  setStatus(`<span class="spinner"></span>Consigne ${esc(name)} → ${(v/10).toFixed(1)} °C...`,'');
+  let ok=false;try{ok=await sendAttr(d.did,{[k]:v});}catch(e){}
+  if(ok){pendingSet[name+'|'+k]={v,until:Date.now()+180000};setStatus(`✓ ${esc(name)} : consigne ${k==='cft_temp'?'Confort':'Eco'} ${(v/10).toFixed(1)} °C envoyee`,'ok');retryRefresh(6);}
+  else setStatus('✗ Erreur envoi consigne a '+esc(name),'error');
+  if(roomName===name)renderSetpoints();
+}
+function setRoomPeriod(btn){roomHours=parseInt(btn.dataset.h);document.querySelectorAll('.room-btn').forEach(b=>b.classList.toggle('active',b===btn));renderRoom();}
+// Periodes de chauffe : un releve "en chauffe" vaut jusqu'au suivant, sauf trou de collecte (5 min par defaut)
+function heatingPeriods(pts,gapMs,now){
+  const out=[];
+  pts.forEach((p,i)=>{
+    if(p.heat!==1)return;
+    const next=pts[i+1];
+    const end=next&&next.t-p.t<=gapMs?next.t:Math.min(p.t+300000,now);
+    const last=out[out.length-1];
+    if(last&&p.t<=last.end)last.end=Math.max(last.end,end);else out.push({start:p.t,end});
+  });
+  return out;
+}
+function fmtDuration(ms){const m=Math.round(ms/60000);return m<60?m+' min':Math.floor(m/60)+' h '+String(m%60).padStart(2,'0');}
+function fmtStamp(t){const d=new Date(t);return roomHours<=24?d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});}
+function renderRoom(){
+  if(!roomName)return;
+  const now=Date.now(),from=now-roomHours*3600000;
+  const gap=Math.max((parseInt(document.getElementById('inp-interval').value)||300)*2,900)*1000;
+  const pts=history.filter(h=>h.data[roomName]&&h.ts.getTime()>=from).map(h=>{const a=h.data[roomName];return{t:h.ts.getTime(),temp:a.cur_temp!=null?a.cur_temp/10:null,humi:a.cur_humi??null,heat:a.Heating_state};});
+  const periods=heatingPeriods(pts,gap,now);
+  const total=periods.reduce((s,p)=>s+p.end-p.start,0);
+  const last=pts[pts.length-1];
+  document.getElementById('room-title').textContent=roomName;renderSetpoints();
+  document.getElementById('room-now').innerHTML=
+    `<div><b>${last&&last.temp!=null?last.temp.toFixed(1)+' °C':'--'}</b><span>Temperature</span></div>`+
+    `<div><b>${last&&last.humi!=null?last.humi+' %':'--'}</b><span>Humidite</span></div>`+
+    `<div><b>${pts.length?fmtDuration(total):'--'}</b><span>En chauffe sur la periode (approx.)</span></div>`;
+  const line=key=>{const out=[];pts.forEach((p,i)=>{if(i&&p.t-pts[i-1].t>gap)out.push({x:p.t-1,y:null});out.push({x:p.t,y:p[key]});});return out;};
+  const bands={id:'heatBands',beforeDatasetsDraw(c){const{ctx,chartArea:a,scales:{x}}=c;ctx.save();ctx.fillStyle='rgba(216,90,48,.22)';periods.forEach(p=>{const l=Math.max(x.getPixelForValue(p.start),a.left),r=Math.min(x.getPixelForValue(p.end),a.right);if(r>l)ctx.fillRect(l,a.top,Math.max(r-l,1),a.bottom-a.top);});ctx.restore();}};
+  const color=isDark()?'#9c9a92':'#888780';
+  const ds=(label,key,c,axis)=>({label,data:line(key),borderColor:c,backgroundColor:c,borderWidth:1.8,pointRadius:0,yAxisID:axis,spanGaps:false});
+  if(roomChart)roomChart.destroy();
+  roomChart=new Chart(document.getElementById('room-chart'),{type:'line',plugins:[bands],
+    data:{datasets:[ds('Temperature (°C)','temp','#D85A30','y'),ds('Humidite (%)','humi','#378ADD','h')]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'nearest',axis:'x',intersect:false},
+      plugins:{legend:{labels:{color,boxWidth:12}},tooltip:{callbacks:{title:i=>i.length?fmtStamp(i[0].parsed.x):''}}},
+      scales:{x:{type:'linear',min:from,max:now,afterBuildTicks:ax=>{ax.ticks=[0,1,2,3,4].map(i=>({value:from+i*(now-from)/4}));},
+        ticks:{color,maxRotation:0,autoSkip:true,callback:v=>roomHours<=24?fmtStamp(v):new Date(v).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})}},
+        y:{position:'left',suggestedMin:15,suggestedMax:22,ticks:{color,callback:v=>v+'°'}},
+        h:{position:'right',min:0,max:100,grid:{drawOnChartArea:false},ticks:{color,callback:v=>v+'%'}}}}});
+  document.getElementById('room-list').innerHTML=periods.length
+    ?periods.slice(-20).reverse().map(p=>{const live=last&&last.heat===1&&p===periods[periods.length-1]&&now-last.t<=gap;return `<div><span>${fmtStamp(p.start)} &rarr; ${live?'en cours':fmtStamp(p.end)}</span><span>${fmtDuration((live?now:p.end)-p.start)}</span></div>`;}).join('')
+    :'<div><span>Aucune chauffe relevee sur la periode.</span></div>';
 }
 
 // ── Graphes ──────────────────────────────────────────────────────────────────
@@ -630,6 +786,7 @@ function labelsWithGaps(filtered,gapThresholdMs){
 }
 
 function buildCharts(){
+  [chartTemp,chartHumi,chartEvents,chartWindow].forEach(c=>c&&c.destroy());
   const dk=isDark();
   const g=dk?'rgba(255,255,255,.06)':'rgba(0,0,0,.06)',t=dk?'#9c9a92':'#888780';
   function lo(mn,mx,cb){return{responsive:true,maintainAspectRatio:false,animation:{duration:200},plugins:{legend:{display:false},tooltip:{mode:'index',intersect:false}},scales:{x:{ticks:{font:{size:11},maxTicksLimit:8,color:t,autoSkip:true},grid:{color:g}},y:{min:mn,max:mx,ticks:{font:{size:11},color:t,callback:cb},grid:{color:g}}}};}
@@ -664,7 +821,7 @@ function buildCharts(){
     plugins:{legend:{display:false},tooltip:{mode:'index',intersect:false}},
     scales:{x:{ticks:{font:{size:11},maxTicksLimit:10,color:t,autoSkip:true},grid:{color:g}},
       y:{min:-0.1,max:1.1,ticks:{font:{size:11},color:t,callback:v=>v===1?'Ouvert':v===0?'Ferme':''},grid:{color:g}}}}});
-  const ll=devices.map((d,i)=>`<span><i style="background:${COLORS[i%COLORS.length]}"></i>${d.name}</span>`).join('');
+  const ll=devices.map((d,i)=>`<span><i style="background:${COLORS[i%COLORS.length]}"></i>${esc(d.name)}</span>`).join('');
   document.getElementById('leg-temp').innerHTML=ll+`<span class="leg-sep"></span><span><i style="background:${dk?'#888780':'#B4B2A9'};height:2px" class="dotted"></i>Exterieur</span><span style="font-size:11px;color:var(--muted)">plein=reel · tirets fins=consigne</span>`;
   document.getElementById('leg-humi').innerHTML=ll;
   document.getElementById('leg-events').innerHTML=ll;
@@ -697,6 +854,143 @@ function updateCharts(){
   const outIdx=devices.length*2;
   chartTemp.data.datasets[outIdx].data=injectGaps(filtered,h=>h.outTemp??null,gap);
   chartTemp.update('none');chartHumi.update('none');chartEvents.update('none');chartWindow.update('none');
+}
+
+// ── Heatmaps et classement ──────────────────────────────────────────────────
+let heatHours=720,rankHours=24;
+function pickPeriod(btn){btn.parentNode.querySelectorAll('.tw-btn').forEach(b=>b.classList.toggle('active',b===btn));return parseInt(btn.dataset.h);}
+function setHeatPeriod(btn){heatHours=pickPeriod(btn);renderHeat();}
+function setRankPeriod(btn){rankHours=pickPeriod(btn);renderHeat();}
+// Moyenne par heure calendaire, pour qu'une heure relevee toutes les minutes ne pese pas plus qu'une autre
+function hourlyOn(name,hours){
+  const from=Date.now()-hours*3600000,m=new Map();
+  history.forEach(h=>{const a=h.data[name];if(!a||a.Heating_state==null||h.ts.getTime()<from)return;
+    const t=new Date(h.ts);t.setMinutes(0,0,0);const k=t.getTime();const c=m.get(k)||{on:0,n:0};c.on+=a.Heating_state===1?1:0;c.n++;m.set(k,c);});
+  return new Map([...m].map(([k,c])=>[k,c.on/c.n]));
+}
+// Grille jour de semaine x heure : part moyenne des radiateurs en chauffe
+function heatGrid(names){
+  const hours=new Map();
+  names.forEach(n=>hourlyOn(n,heatHours).forEach((v,k)=>{const c=hours.get(k)||{on:0,n:0};c.on+=v;c.n++;hours.set(k,c);}));
+  const grid=Array.from({length:7},()=>Array.from({length:24},()=>({share:0,count:0,n:0})));
+  hours.forEach((c,k)=>{const d=new Date(k),cell=grid[(d.getDay()+6)%7][d.getHours()];cell.share+=c.on/c.n;cell.count+=c.on;cell.n++;});
+  return grid;
+}
+function heatColor(v){const[a,b]=isDark()?[[58,44,37],[245,146,98]]:[[251,236,227],[140,48,14]];return'rgb('+a.map((x,i)=>Math.round(x+(b[i]-x)*v)).join(',')+')';}
+function drawHeat(id,names,showCount){
+  const el=document.getElementById(id),info=document.getElementById(id+'-info'),grid=heatGrid(names);
+  el.innerHTML='';info.textContent='Clair = rarement, soutenu = souvent. Pointilles = aucun releve. Touchez une case.';
+  const label=t=>el.appendChild(Object.assign(document.createElement('span'),{textContent:t}));
+  label('');for(let h=0;h<24;h++)label(h%6===0?h+'h':'');
+  grid.forEach((row,d)=>{label(DAYS[d].substring(0,3));row.forEach((c,h)=>{
+    const cell=el.appendChild(document.createElement('i'));
+    if(!c.n){cell.className='nodata';return;}
+    const share=c.share/c.n;cell.style.background=heatColor(share);
+    const text=DAYS[d]+' '+h+'h-'+(h+1)+'h : '+Math.round(share*100)+' % du temps en chauffe'+(showCount?' ('+(c.count/c.n).toFixed(1)+' radiateurs en moyenne)':'');
+    cell.title=text;cell.onclick=()=>{el.querySelectorAll('.sel').forEach(x=>x.classList.remove('sel'));cell.classList.add('sel');info.textContent=text;};
+  });});
+}
+function renderHeat(){
+  if(!devices.length)return;
+  const names=devices.map(d=>d.name).filter(n=>activeFilter.has(n));
+  const sel=document.getElementById('hm-select');
+  if(sel.options.length!==devices.length){sel.innerHTML='';devices.forEach(d=>sel.add(new Option(d.name,d.name)));}
+  drawHeat('hm-all',names,true);
+  drawHeat('hm-one',[sel.value],false);
+  const rank=names.map(n=>{const v=[...hourlyOn(n,rankHours).values()];return{n,p:v.length?v.reduce((s,x)=>s+x,0)/v.length:null};}).sort((a,b)=>(b.p??-1)-(a.p??-1));
+  document.getElementById('rank').innerHTML=rank.map(r=>`<span>${esc(r.n)}</span><div class="track"><div class="bar" style="width:${(r.p||0)*100}%"></div></div><span class="val">${r.p==null?'--':Math.round(r.p*100)+' %'}</span>`).join('');
+  renderAnalyses();
+}
+
+// ── Analyses ────────────────────────────────────────────────────────────────
+let anaHours=720,outCache=null,weatherChart=null;
+function setAnaPeriod(btn){anaHours=pickPeriod(btn);renderAnalyses();}
+function sampleGap(){return Math.max((parseInt(document.getElementById('inp-interval').value)||300)*2,900)*1000;}
+// Releves d'un radiateur sur la periode, avec la duree que chacun represente
+function samples(name){
+  const now=Date.now(),from=now-anaHours*3600000,gap=sampleGap();
+  const s=history.filter(h=>h.data[name]&&h.ts.getTime()>=from).map(h=>({t:h.ts.getTime(),a:h.data[name]}));
+  s.forEach((p,i)=>{const n=s[i+1];p.linked=!!n&&n.t-p.t<=gap;p.d=p.linked?n.t-p.t:Math.min(300000,now-p.t);});
+  return s;
+}
+// Temperature exterieure heure par heure sur les 92 derniers jours (Open-Meteo)
+function outdoorHourly(){
+  if(!hasCoords())return Promise.resolve(null);
+  const c=getCoords(),key=c.lat+','+c.lon;
+  if(outCache&&outCache.key===key&&Date.now()-outCache.at<3600000)return outCache.map;
+  const map=fetch(`https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}&hourly=temperature_2m&past_days=92&forecast_days=1&timezone=auto`)
+    .then(r=>{if(!r.ok)throw new Error(r.status);return r.json();})
+    .then(j=>new Map(j.hourly.time.map((t,i)=>[new Date(t).getTime(),j.hourly.temperature_2m[i]])))
+    .catch(()=>{outCache=null;return null;});
+  outCache={key,at:Date.now(),map};
+  return map;
+}
+function hourStart(t){const d=new Date(t);d.setMinutes(0,0,0);return d.getTime();}
+function median(v){const s=[...v].sort((a,b)=>a-b),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2;}
+// Baisse de temperature pendant les arrets d'au moins 1 h, fenetre fermee
+function coolingRuns(s,out){
+  const runs=[];let start=null,end=null;
+  const close=()=>{
+    if(start&&end&&end.t-start.t>=3600000){
+      const rate=(start.a.cur_temp-end.a.cur_temp)/10/((end.t-start.t)/3600000);
+      const ext=out?out.get(hourStart(start.t)):null;
+      runs.push({rate,delta:ext!=null?(start.a.cur_temp+end.a.cur_temp)/20-ext:null});
+    }
+    start=end=null;
+  };
+  s.forEach(p=>{
+    if(p.a.Heating_state!==0||p.a.window_switch===1||p.a.cur_temp==null){close();return;}
+    if(!start)start=p;end=p;
+    if(!p.linked)close();
+  });
+  close();return runs;
+}
+function barList(id,rows){
+  const max=Math.max(0,...rows.map(r=>r.v??0));
+  document.getElementById(id).innerHTML=rows.sort((a,b)=>(b.v??-1)-(a.v??-1)).map(r=>`<span>${esc(r.n)}</span><div class="track"><div class="bar" style="width:${max>0?Math.max(r.v??0,0)/max*100:0}%"></div></div><span class="val">${r.text}</span>`+(r.note?`<span></span><span class="chart-subtitle" style="grid-column:2/4">${r.note}</span>`:'')).join('');
+}
+async function renderAnalyses(){
+  if(!devices.length)return;
+  const names=devices.map(d=>d.name).filter(n=>activeFilter.has(n));
+  const data=new Map(names.map(n=>[n,samples(n)]));
+  barList('ana-under',names.map(n=>{
+    let total=0,under=0;
+    data.get(n).forEach(p=>{if(p.a.cur_mode!=='cft'||!p.a.cft_temp||p.a.cur_temp==null)return;total+=p.d;if(p.a.cur_temp<p.a.cft_temp-5)under+=p.d;});
+    const v=total?under/total:null;return{n,v,text:v==null?'--':Math.round(v*100)+' %'};
+  }));
+  barList('ana-window',names.map(n=>{
+    const s=data.get(n),v=s.reduce((sum,p)=>sum+(p.a.window_switch===1&&p.a.Heating_state===1?p.d:0),0);
+    return{n,v,text:s.length?fmtDuration(v):'--'};
+  }));
+  const out=await outdoorHourly();
+  barList('ana-cool',names.map(n=>{
+    const runs=coolingRuns(data.get(n),out);
+    if(runs.length<3)return{n,v:null,text:'--',note:`Pas assez d'arrets (${runs.length} sur 3)`};
+    const v=median(runs.map(r=>r.rate));
+    const norm=runs.filter(r=>r.delta>3).map(r=>r.rate*10/r.delta);
+    return{n,v,text:v.toFixed(2),note:`${runs.length} arrets`+(norm.length>=3?` · ${median(norm).toFixed(2)} pour 10 °C d'ecart avec l'exterieur`:'')};
+  }));
+  // Un point par jour : part moyenne de chauffe x 24 h, cumulee sur les radiateurs
+  const days=new Map();
+  names.forEach(n=>hourlyOn(n,anaHours).forEach((v,k)=>{
+    const day=new Date(k).setHours(0,0,0,0);
+    const d=days.get(day)||new Map();days.set(day,d);
+    const r=d.get(n)||{on:0,hours:0};r.on+=v;r.hours++;d.set(n,r);
+  }));
+  const ext=new Map();
+  if(out)out.forEach((v,t)=>{if(v==null||t>Date.now())return;const day=new Date(t).setHours(0,0,0,0);const e=ext.get(day)||{sum:0,n:0};e.sum+=v;e.n++;ext.set(day,e);});
+  const points=[];
+  days.forEach((radiators,day)=>{
+    const full=[...radiators.values()].filter(r=>r.hours>=18),e=ext.get(day);
+    if(!full.length||full.length!==names.length||!e||e.n<18)return;
+    points.push({x:e.sum/e.n,y:full.reduce((a,r)=>a+r.on/r.hours*24,0),day});
+  });
+  document.getElementById('weather-info').textContent=!hasCoords()?'Configurez la localisation avec le bouton Meteo.':!out?'Meteo indisponible.':points.length?points.length+' jours affiches. Touchez un point.':'Pas encore de journee assez complete.';
+  const color=isDark()?'#9c9a92':'#888780',grid={color:isDark()?'rgba(255,255,255,.06)':'rgba(0,0,0,.06)'};
+  if(weatherChart)weatherChart.destroy();
+  weatherChart=new Chart(document.getElementById('chart-weather'),{type:'scatter',data:{datasets:[{data:points,backgroundColor:'#D85A30',pointRadius:4,pointHitRadius:12}]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:i=>new Date(i.raw.day).toLocaleDateString('fr-FR')+' : '+i.raw.x.toFixed(1)+' °C, '+i.raw.y.toFixed(1)+' h'}}},
+      scales:{x:{title:{display:true,text:'Temperature exterieure moyenne (°C)',color},ticks:{color},grid},y:{beginAtZero:true,title:{display:true,text:'Heures de chauffe',color},ticks:{color},grid}}}});
 }
 
 // ── Tableau ──────────────────────────────────────────────────────────────────
@@ -842,18 +1136,18 @@ async function doOverride(did,name,apiMode,btn){
   const label=getModeLabel(apiMode==='stop'?'off':apiMode==='fro'?'hg':apiMode);
   // Feedback visuel immédiat
   btn.textContent='⏳ Envoi...';btn.disabled=true;
-  setStatus(`<span class="spinner"></span>Envoi ${label} a ${name}...`,'');
+  setStatus(`<span class="spinner"></span>Envoi ${label} a ${esc(name)}...`,'');
   const ok=await sendAttr(did,{mode:apiMode});
   // Fermer le popup
   btn.closest('.mode-popup').classList.remove('open');
   if(ok){
-    setStatus(`✓ ${name} → ${label} (derogation active)`,'ok');
+    setStatus(`✓ ${esc(name)} → ${label} (derogation active)`,'ok');
     const card=document.querySelector(`.card[data-did="${did}"]`);
     if(card){card.style.outline='2px solid var(--success)';card.style.outlineOffset='1px';setTimeout(()=>{card.style.outline='';card.style.outlineOffset='';},2000);}
     // Retry progressif : 3s, 6s, 12s pour laisser l'API refleter le changement
     retryRefresh(3);
   } else {
-    setStatus('✗ Erreur envoi commande a '+name,'error');
+    setStatus('✗ Erreur envoi commande a '+esc(name),'error');
     btn.textContent='Erreur';setTimeout(()=>{btn.disabled=false;btn.textContent=label;},2000);
   }
 }
@@ -868,23 +1162,23 @@ async function doReturnProg(did,name,btn){
   const apiModeMap={cft:'cft',eco:'eco',hg:'fro',off:'stop'};
   const targetMode=planned?apiModeMap[planned.mode]||'cft':'cft';
   const targetLabel=planned?planned.label:'Confort';
-  setStatus(`<span class="spinner"></span>Retour planning ${name} → ${targetLabel}...`,'');
+  setStatus(`<span class="spinner"></span>Retour planning ${esc(name)} → ${targetLabel}...`,'');
   // Envoyer le mode prevu + desactiver la derogation
   const ok=await sendAttr(did,{mode:targetMode,derog_mode:0,derog_time:0});
   btn.closest('.mode-popup').classList.remove('open');
   if(ok){
-    setStatus(`✓ ${name} → ${targetLabel} (planning)`,'ok');
+    setStatus(`✓ ${esc(name)} → ${targetLabel} (planning)`,'ok');
     const card=document.querySelector(`.card[data-did="${did}"]`);
     if(card){card.style.outline='2px solid var(--success)';card.style.outlineOffset='1px';setTimeout(()=>{card.style.outline='';card.style.outlineOffset='';},2000);}
     retryRefresh(3);
   } else {
-    setStatus('✗ Erreur retour planning '+name,'error');
+    setStatus('✗ Erreur retour planning '+esc(name),'error');
     btn.textContent='↩ Retour prog';btn.disabled=false;
   }
 }
 
 // ── Export CSV ────────────────────────────────────────────────────────────────
-function downloadLog(){if(!logEntries.length){setStatus('Aucun releve.','warn');return;}const dn=[...new Set(logEntries.flatMap(e=>Object.keys(e.data||{})))];const cols=['Horodatage'];dn.forEach(n=>cols.push(n+'_temp',n+'_humi',n+'_mode',n+'_chauffe',n+'_fenetre',n+'_prog',n+'_derog'));const rows=[cols.join(';')];logEntries.forEach(e=>{const row=[e.ts];dn.forEach(n=>{const a=e.data?.[n];if(a){const dm=a.derog_mode??0;const dl=['','Vacances','Boost','Presence'][dm]||'';row.push((a.cur_temp/10).toFixed(1),a.cur_humi,a.cur_mode,a.Heating_state,a.window_switch,a.timer_switch??'',dl);}else row.push('','','','','','','');});rows.push(row.join(';'));});const blob=new Blob(['\uFEFF'+rows.join('\r\n')],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='heatzy_log_'+new Date().toISOString().substring(0,10)+'.csv';a.click();URL.revokeObjectURL(url);}
+function downloadLog(){if(!logEntries.length){setStatus('Aucun releve.','warn');return;}const dn=[...new Set(logEntries.flatMap(e=>Object.keys(e.data||{})))];const cols=['Horodatage'];dn.forEach(n=>CSV_FIELDS.forEach(f=>cols.push(n+'_'+f)));const c1=v=>v==null?'':(v/10).toFixed(1),s=v=>v??'';const rows=[cols.join(';')];logEntries.forEach(e=>{const row=[e.ts];dn.forEach(n=>{const a=e.data?.[n];if(a)row.push(c1(a.cur_temp),s(a.cur_humi),s(a.cur_mode),s(a.Heating_state),s(a.window_switch),c1(a.cft_temp),c1(a.eco_temp),s(a.timer_switch),s(a.derog_mode),s(a.derog_time));else CSV_FIELDS.forEach(()=>row.push(''));});rows.push(row.join(';'));});const blob=new Blob(['\uFEFF'+rows.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='heatzy_history_'+fmtISO(new Date()).substring(0,10)+'.csv';a.click();URL.revokeObjectURL(url);}
 async function clearAll(){if(!confirm('Effacer tout?'))return;history=[];logEntries=[];await idbDel(IDB_KEY);try{localStorage.removeItem(LSL);}catch(e){}[chartTemp,chartHumi,chartEvents,chartWindow].forEach(c=>{if(!c)return;c.data.labels=[];c.data.datasets.forEach(ds=>ds.data=[]);c.update('none');});document.getElementById('table-body').innerHTML='';updateLogInfo();setStatus('Efface.','');}
 
 // ── Timer + init ──────────────────────────────────────────────────────────────
@@ -917,84 +1211,3 @@ if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch
 </script>
 </body>
 </html>
-'@
-
-$Manifest = @'
-{
-  "name": "Heatzy Dashboard",
-  "short_name": "Heatzy",
-  "description": "Dashboard chauffage Heatzy Pilote Pro",
-  "start_url": "./Heatzy-Dashboard.html",
-  "display": "standalone",
-  "background_color": "#1c1c1a",
-  "theme_color": "#1c1c1a",
-  "orientation": "any",
-  "icons": [
-    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
-    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}
-  ]
-}
-'@
-
-$ServiceWorker = @'
-const CACHE='heatzy-v12';
-const ASSETS=['./Heatzy-Dashboard.html','./manifest.json','https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js'];
-self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting()));});
-self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
-self.addEventListener('fetch',e=>{
-  const url=new URL(e.request.url);
-  // API calls et meteo : toujours reseau (pas de cache)
-  if(url.hostname.includes('gizwits.com')||url.hostname.includes('open-meteo.com')){e.respondWith(fetch(e.request));return;}
-  // Tout le reste : cache-first avec fallback reseau
-  e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request).then(resp=>{if(resp.ok){const cl=resp.clone();caches.open(CACHE).then(c=>c.put(e.request,cl));}return resp;})));
-});
-'@
-
-# Generateur d'icone SVG (pas de fichier PNG externe necessaire)
-$IconSvg = @'
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-<rect width="512" height="512" rx="64" fill="#1c1c1a"/>
-<text x="256" y="320" font-size="280" text-anchor="middle" fill="#EF9F27" font-family="sans-serif" font-weight="700">H</text>
-<circle cx="380" cy="140" r="40" fill="#D85A30"/>
-<path d="M380 110 Q388 90 395 100 Q402 80 410 110 Q402 120 395 115 Q388 120 380 110Z" fill="#EF9F27"/>
-</svg>
-'@
-
-Write-Host "`n[INFO] Generation dashboard v12 PWA..." -ForegroundColor Cyan
-$HtmlPath=Join-Path $OutputDir "Heatzy-Dashboard.html"
-$CollectorPath=Join-Path $OutputDir "Heatzy-Collector.ps1"
-$ManifestPath=Join-Path $OutputDir "manifest.json"
-$SwPath=Join-Path $OutputDir "sw.js"
-$Icon192Path=Join-Path $OutputDir "icon-192.png"
-$Icon512Path=Join-Path $OutputDir "icon-512.png"
-$IconSvgPath=Join-Path $OutputDir "icon.svg"
-try{
-  $Html|Out-File -FilePath $HtmlPath -Encoding UTF8 -Force
-  $CollectorScript|Out-File -FilePath $CollectorPath -Encoding UTF8 -Force
-  $Manifest|Out-File -FilePath $ManifestPath -Encoding UTF8 -Force
-  $ServiceWorker|Out-File -FilePath $SwPath -Encoding UTF8 -Force
-  $IconSvg|Out-File -FilePath $IconSvgPath -Encoding UTF8 -Force
-  Write-Host "[OK] Dashboard  : $HtmlPath" -ForegroundColor Green
-  Write-Host "[OK] Collecteur : $CollectorPath" -ForegroundColor Green
-  Write-Host "[OK] Manifest   : $ManifestPath" -ForegroundColor Green
-  Write-Host "[OK] SW         : $SwPath" -ForegroundColor Green
-  Write-Host "[OK] Icone SVG  : $IconSvgPath" -ForegroundColor Green
-  Write-Host ""
-  Write-Host "[INFO] Pour les icones PNG (Android), convertir icon.svg :" -ForegroundColor Yellow
-  Write-Host "  - https://realfavicongenerator.net ou" -ForegroundColor Yellow
-  Write-Host "  - magick icon.svg -resize 192x192 icon-192.png" -ForegroundColor Yellow
-  Write-Host "  - magick icon.svg -resize 512x512 icon-512.png" -ForegroundColor Yellow
-}catch{Write-Error "Erreur:$_";exit 1}
-Write-Host @"
-`n[INFO] Tache planifiee (5 min) :
-  schtasks /Create /TN "HeatzyCollector" /TR "powershell.exe -NonInteractive -WindowStyle Hidden -File `"$CollectorPath`" -Email VOTRE_EMAIL -Password VOTRE_MDP" /SC MINUTE /MO 5 /F /RU SYSTEM
-  Supprimer : schtasks /Delete /TN HeatzyCollector /F
-
-[INFO] PWA — Installation sur Android :
-  1. Servir les fichiers via un serveur local : python -m http.server 8080
-  2. Ouvrir http://IP_DU_SERVEUR:8080/Heatzy-Dashboard.html dans Chrome Android
-  3. Menu Chrome > Ajouter a l'ecran d'accueil
-  OU : heberger sur votre DietPi avec nginx/lighttpd sur le LAN
-"@ -ForegroundColor Cyan
-try{Start-Process $HtmlPath;Write-Host "[OK] Dashboard ouvert." -ForegroundColor Green}catch{Write-Host "[WARN] Ouvrez: $HtmlPath" -ForegroundColor Yellow}
-Write-Host "`n[DONE] v12 PWA pret.`n" -ForegroundColor Cyan
