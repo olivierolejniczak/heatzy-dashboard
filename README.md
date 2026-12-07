@@ -15,6 +15,7 @@ Self-hosted dashboard for [Heatzy Pilote Pro](https://heatzy.com/pilote-pro) sma
 - **365-day history** — JSON log (browser IndexedDB, plus read-only import of the collector file) with auto-purge, CSV export
 - **PWA files included** — Web manifest and service worker
 - **Per-radiator view** — Tap a card: temperature, humidity and heating periods over 24h, 7 or 30 days
+- **Heating heatmaps** — Weekday x hour, all radiators or one, plus heating-time ranking per radiator
 - **Dark/Light/System theme** — Persisted toggle, charts auto-adapt
 - **Data gap visualization** — Periods without collection shown as breaks, not fake lines
 

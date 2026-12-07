@@ -159,6 +159,17 @@ tbody tr:last-child td{border-bottom:none}
 .room-chart{position:relative;height:260px;background:var(--surface);border-radius:var(--radius);padding:8px}
 .room-list{margin-top:12px;font-size:13px}
 .room-list div{display:flex;justify-content:space-between;padding:6px 0;border-bottom:.5px solid var(--border)}
+.hm{display:grid;grid-template-columns:30px repeat(24,minmax(0,1fr));gap:2px;margin-top:8px}
+.hm span{font-size:9px;color:var(--muted);line-height:16px;white-space:nowrap}
+.hm i{height:16px;border-radius:2px;cursor:pointer;border:1px solid transparent}
+.hm i.nodata{border:1px dashed var(--border);cursor:default}
+.hm i.sel{border-color:var(--text)}
+.hm-info{font-size:12px;color:var(--muted);margin-top:6px;min-height:18px}
+.hm-ctrl{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.hm-ctrl select{font-size:12px;padding:3px 8px;border:.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text)}
+.rank{display:grid;grid-template-columns:minmax(70px,max-content) 1fr 44px;gap:6px 8px;align-items:center;margin-top:10px;font-size:12px}
+.rank .track{height:10px}.rank .bar{height:10px;border-radius:0 4px 4px 0;background:#D85A30}
+.rank .val{text-align:right}
 </style>
 </head>
 <body>
@@ -226,6 +237,31 @@ tbody tr:last-child td{border-bottom:none}
     <div class="chart-legend" id="leg-window"></div>
   </div>
   <div class="chart-container-sm"><canvas id="chart-window"></canvas></div>
+</div>
+<div class="chart-wrap">
+  <div class="chart-header"><span class="chart-title">Quand chauffe-t-on ? Tous les radiateurs</span>
+    <div class="hm-ctrl" id="hm-periods">
+      <button class="tw-btn" data-h="168" onclick="setHeatPeriod(this)">7 jours</button>
+      <button class="tw-btn active" data-h="720" onclick="setHeatPeriod(this)">30 jours</button>
+      <button class="tw-btn" data-h="8760" onclick="setHeatPeriod(this)">1 an</button>
+    </div></div>
+  <div class="hm" id="hm-all"></div>
+  <div class="hm-info" id="hm-all-info"></div>
+</div>
+<div class="chart-wrap">
+  <div class="chart-header"><span class="chart-title">Quand chauffe-t-on ? Par radiateur</span>
+    <div class="hm-ctrl"><select id="hm-select" onchange="renderHeat()"></select></div></div>
+  <div class="hm" id="hm-one"></div>
+  <div class="hm-info" id="hm-one-info"></div>
+</div>
+<div class="chart-wrap">
+  <div class="chart-header"><span class="chart-title">Temps en chauffe par radiateur (%)</span>
+    <div class="hm-ctrl" id="rank-periods">
+      <button class="tw-btn active" data-h="24" onclick="setRankPeriod(this)">24h</button>
+      <button class="tw-btn" data-h="168" onclick="setRankPeriod(this)">7 jours</button>
+      <button class="tw-btn" data-h="720" onclick="setRankPeriod(this)">30 jours</button>
+    </div></div>
+  <div class="rank" id="rank"></div>
 </div>
 <div class="section-title">Releves (50 derniers)</div>
 <div class="table-wrap">
@@ -461,7 +497,7 @@ async function loadFallback(){const r=await idbGet(IDB_KEY);if(r&&r.length){logE
 async function saveFallback(){await idbSet(IDB_KEY,logEntries);}
 function purge(){const c=new Date();c.setDate(c.getDate()-MAX_DAYS);const cs=fmtISO(c);logEntries=logEntries.filter(e=>e.ts>=cs);}
 function updateLogInfo(){const el=document.getElementById('log-info');if(!logEntries.length){el.textContent='Aucun releve.';el.className='log-info';return;}el.textContent=logEntries.length+' releves · '+logEntries[0].ts.substring(0,10)+' -> '+logEntries[logEntries.length-1].ts.substring(0,10);el.className='log-info active';}
-function rebuildHistory(){if(!devices.length||!logEntries.length)return;const out=new Map(history.map(h=>[fmtISO(h.ts),h.outTemp]));history=logEntries.slice(-MAX_PTS).map(e=>({ts:new Date(e.ts),data:e.data||{},outTemp:out.get(e.ts)}));if(chartTemp){updateCharts();updateTable();}}
+function rebuildHistory(){if(!devices.length||!logEntries.length)return;const out=new Map(history.map(h=>[fmtISO(h.ts),h.outTemp]));history=logEntries.slice(-MAX_PTS).map(e=>({ts:new Date(e.ts),data:e.data||{},outTemp:out.get(e.ts)}));if(chartTemp){updateCharts();updateTable();renderHeat();}}
 
 // ── Filtre ───────────────────────────────────────────────────────────────────
 function buildFilterBar(){
@@ -476,6 +512,7 @@ function applyFilter(){
   document.querySelectorAll('.card[data-name]').forEach(el=>{el.style.display=activeFilter.has(el.dataset.name)?'':'none';});
   if(chartTemp){devices.forEach((d,i)=>{const v=activeFilter.has(d.name);chartTemp.data.datasets[i*2].hidden=!v;chartTemp.data.datasets[i*2+1].hidden=!v;chartHumi.data.datasets[i].hidden=!v;chartEvents.data.datasets[i].hidden=!v;chartWindow.data.datasets[i].hidden=!v;});chartTemp.update('none');chartHumi.update('none');chartEvents.update('none');chartWindow.update('none');}
   updateTableVis();
+  renderHeat();
 }
 function updateTableVis(){document.querySelectorAll('#table-head th').forEach((th,i)=>{if(i===0)return;const di=Math.floor((i-1)/7);if(di<devices.length)th.style.display=activeFilter.has(devices[di].name)?'':'none';});document.querySelectorAll('#table-body tr').forEach(tr=>{Array.from(tr.cells).forEach((td,i)=>{if(i===0)return;const di=Math.floor((i-1)/7);if(di<devices.length)td.style.display=activeFilter.has(devices[di].name)?'':'none';});});}
 
@@ -749,6 +786,51 @@ function updateCharts(){
   const outIdx=devices.length*2;
   chartTemp.data.datasets[outIdx].data=injectGaps(filtered,h=>h.outTemp??null,gap);
   chartTemp.update('none');chartHumi.update('none');chartEvents.update('none');chartWindow.update('none');
+}
+
+// ── Heatmaps et classement ──────────────────────────────────────────────────
+let heatHours=720,rankHours=24;
+function pickPeriod(btn){btn.parentNode.querySelectorAll('.tw-btn').forEach(b=>b.classList.toggle('active',b===btn));return parseInt(btn.dataset.h);}
+function setHeatPeriod(btn){heatHours=pickPeriod(btn);renderHeat();}
+function setRankPeriod(btn){rankHours=pickPeriod(btn);renderHeat();}
+// Moyenne par heure calendaire, pour qu'une heure relevee toutes les minutes ne pese pas plus qu'une autre
+function hourlyOn(name,hours){
+  const from=Date.now()-hours*3600000,m=new Map();
+  history.forEach(h=>{const a=h.data[name];if(!a||a.Heating_state==null||h.ts.getTime()<from)return;
+    const t=new Date(h.ts);t.setMinutes(0,0,0);const k=t.getTime();const c=m.get(k)||{on:0,n:0};c.on+=a.Heating_state===1?1:0;c.n++;m.set(k,c);});
+  return new Map([...m].map(([k,c])=>[k,c.on/c.n]));
+}
+// Grille jour de semaine x heure : part moyenne des radiateurs en chauffe
+function heatGrid(names){
+  const hours=new Map();
+  names.forEach(n=>hourlyOn(n,heatHours).forEach((v,k)=>{const c=hours.get(k)||{on:0,n:0};c.on+=v;c.n++;hours.set(k,c);}));
+  const grid=Array.from({length:7},()=>Array.from({length:24},()=>({share:0,count:0,n:0})));
+  hours.forEach((c,k)=>{const d=new Date(k),cell=grid[(d.getDay()+6)%7][d.getHours()];cell.share+=c.on/c.n;cell.count+=c.on;cell.n++;});
+  return grid;
+}
+function heatColor(v){const[a,b]=isDark()?[[58,44,37],[245,146,98]]:[[251,236,227],[140,48,14]];return'rgb('+a.map((x,i)=>Math.round(x+(b[i]-x)*v)).join(',')+')';}
+function drawHeat(id,names,showCount){
+  const el=document.getElementById(id),info=document.getElementById(id+'-info'),grid=heatGrid(names);
+  el.innerHTML='';info.textContent='Clair = rarement, soutenu = souvent. Pointilles = aucun releve. Touchez une case.';
+  const label=t=>el.appendChild(Object.assign(document.createElement('span'),{textContent:t}));
+  label('');for(let h=0;h<24;h++)label(h%6===0?h+'h':'');
+  grid.forEach((row,d)=>{label(DAYS[d].substring(0,3));row.forEach((c,h)=>{
+    const cell=el.appendChild(document.createElement('i'));
+    if(!c.n){cell.className='nodata';return;}
+    const share=c.share/c.n;cell.style.background=heatColor(share);
+    const text=DAYS[d]+' '+h+'h-'+(h+1)+'h : '+Math.round(share*100)+' % du temps en chauffe'+(showCount?' ('+(c.count/c.n).toFixed(1)+' radiateurs en moyenne)':'');
+    cell.title=text;cell.onclick=()=>{el.querySelectorAll('.sel').forEach(x=>x.classList.remove('sel'));cell.classList.add('sel');info.textContent=text;};
+  });});
+}
+function renderHeat(){
+  if(!devices.length)return;
+  const names=devices.map(d=>d.name).filter(n=>activeFilter.has(n));
+  const sel=document.getElementById('hm-select');
+  if(sel.options.length!==devices.length){sel.innerHTML='';devices.forEach(d=>sel.add(new Option(d.name,d.name)));}
+  drawHeat('hm-all',names,true);
+  drawHeat('hm-one',[sel.value],false);
+  const rank=names.map(n=>{const v=[...hourlyOn(n,rankHours).values()];return{n,p:v.length?v.reduce((s,x)=>s+x,0)/v.length:null};}).sort((a,b)=>(b.p??-1)-(a.p??-1));
+  document.getElementById('rank').innerHTML=rank.map(r=>`<span>${esc(r.n)}</span><div class="track"><div class="bar" style="width:${(r.p||0)*100}%"></div></div><span class="val">${r.p==null?'--':Math.round(r.p*100)+' %'}</span>`).join('');
 }
 
 // ── Tableau ──────────────────────────────────────────────────────────────────
