@@ -46,7 +46,8 @@ h1{font-size:18px;font-weight:500;margin-bottom:20px}
 #status.ok{color:var(--success)}#status.error{color:var(--danger)}#status.warn{color:var(--warn)}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:10px;margin-bottom:24px}
 .card{background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius);padding:14px 15px}
-.card.mode-cft{border-left:3px solid var(--cft)}.card.mode-eco{border-left:3px solid var(--eco)}.card.mode-fro{border-left:3px solid var(--hg)}
+/* Bord gauche = radiateur en marche (chauffe) ou non ; le mode est deja l'icone en haut a droite */
+.card.heat-on{border-left:3px solid #D85A30}.card.heat-off{border-left:3px solid var(--border)}
 .card-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 .card-name{font-size:10px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
 .card-actions{display:flex;align-items:center;gap:5px;position:relative}
@@ -619,7 +620,7 @@ function renderCards(snap){
     const csg=a.cur_mode==='cft'?(a.cft_temp/10).toFixed(0)
              :a.cur_mode==='eco'?(a.eco_temp/10).toFixed(0)
              :a.cur_mode==='fro'?'7':'--';
-    const bc=a.cur_mode==='cft'?'mode-cft':a.cur_mode==='eco'?'mode-eco':'mode-fro';
+    const bc=heating?'heat-on':'heat-off';
     let ind='';
     // Indicateur Planning vs Manuel
     const isProg=(a.timer_switch===1);
