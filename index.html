@@ -237,7 +237,6 @@ tbody tr:last-child td{border-bottom:none}
 <div class="pies">
   <div class="chart-wrap"><div class="chart-title">Temps en chauffe par radiateur (%)</div><div class="chart-container"><canvas id="pie-rank"></canvas></div></div>
   <div class="chart-wrap"><div class="chart-title">Temps sous la consigne Confort</div><div class="chart-subtitle">Part du temps en Confort a plus de 0,5 &deg;C sous la consigne</div><div class="chart-container"><canvas id="pie-under"></canvas></div></div>
-  <div class="chart-wrap"><div class="chart-title">Chauffe fenetre ouverte</div><div class="chart-subtitle">Duree approximative sur la periode</div><div class="chart-container"><canvas id="pie-window"></canvas></div></div>
 </div>
 <div class="section-title">Analyses</div>
 <div class="chart-wrap">
@@ -843,10 +842,6 @@ async function renderAnalyses(){
     let total=0,under=0;
     data.get(n).forEach(p=>{if(p.a.cur_mode!=='cft'||!p.a.cft_temp||p.a.cur_temp==null)return;total+=p.d;if(p.a.cur_temp<p.a.cft_temp-5)under+=p.d;});
     const v=total?under/total:null;return{n,v,text:v==null?'--':Math.round(v*100)+' %'};
-  }));
-  pie('pie-window',names.map(n=>{
-    const s=data.get(n),v=s.reduce((sum,p)=>sum+(p.a.window_switch===1&&p.a.Heating_state===1?p.d:0),0);
-    return{n,v,text:s.length?fmtDuration(v):'--'};
   }));
   const out=await outdoorHourly();
   barList('ana-cool',names.map(n=>{
