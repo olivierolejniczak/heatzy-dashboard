@@ -84,6 +84,9 @@ h1{font-size:18px;font-weight:500;margin-bottom:20px}
 .chart-legend i.dotted{background:transparent !important;border-bottom:2px dashed currentColor;height:0;margin-bottom:1px}
 .chart-legend .leg-sep{width:.5px;height:14px;background:var(--border);margin:0 2px}
 .chart-container{position:relative;width:100%;height:260px}
+.pies{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.pies .chart-wrap{margin-bottom:0}
+.pies .chart-container{height:300px}
 .chart-container-sm{position:relative;width:100%;height:200px}
 .table-wrap{background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius);overflow-x:auto;margin-bottom:14px}
 table{width:100%;border-collapse:collapse;font-size:12px;min-width:600px}
@@ -155,7 +158,9 @@ tbody tr:last-child td{border-bottom:none}
 .room-now{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px}
 .room-now b{display:block;font-size:22px;font-weight:500}
 .room-now span{font-size:11px;color:var(--muted)}
-.room-set{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px;font-size:13px}
+.room-set{margin-bottom:10px;font-size:13px}
+.room-set .rs-row{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:6px}
+.room-set .rs-row>div>span:first-child{min-width:72px}
 .room-set div{display:flex;align-items:center;gap:6px}
 .room-set b{min-width:56px;text-align:center;font-size:16px;font-weight:500}
 .room-periods{display:flex;gap:6px;margin-bottom:10px}
@@ -229,25 +234,16 @@ tbody tr:last-child td{border-bottom:none}
   <div class="hm" id="hm-one"></div>
   <div class="hm-info" id="hm-one-info"></div>
 </div>
-<div class="chart-wrap">
-  <div class="chart-header"><span class="chart-title">Temps en chauffe par radiateur (%)</span></div>
-  <div class="rank" id="rank"></div>
+<div class="pies">
+  <div class="chart-wrap"><div class="chart-title">Temps en chauffe par radiateur (%)</div><div class="chart-container"><canvas id="pie-rank"></canvas></div></div>
+  <div class="chart-wrap"><div class="chart-title">Temps sous la consigne Confort</div><div class="chart-subtitle">Part du temps en Confort a plus de 0,5 &deg;C sous la consigne</div><div class="chart-container"><canvas id="pie-under"></canvas></div></div>
+  <div class="chart-wrap"><div class="chart-title">Chauffe fenetre ouverte</div><div class="chart-subtitle">Duree approximative sur la periode</div><div class="chart-container"><canvas id="pie-window"></canvas></div></div>
 </div>
 <div class="section-title">Analyses</div>
 <div class="chart-wrap">
   <div class="chart-title">Refroidissement par piece (&deg;C perdus par heure)</div>
   <div class="chart-subtitle">Mediane des arrets d'au moins 1 h, fenetre fermee. Plus la barre est longue, plus la piece perd vite</div>
   <div class="rank" id="ana-cool"></div>
-</div>
-<div class="chart-wrap">
-  <div class="chart-title">Temps sous la consigne Confort</div>
-  <div class="chart-subtitle">Part du temps en mode Confort a plus de 0,5 &deg;C sous la consigne</div>
-  <div class="rank" id="ana-under"></div>
-</div>
-<div class="chart-wrap">
-  <div class="chart-title">Chauffe fenetre ouverte</div>
-  <div class="chart-subtitle">Duree approximative sur la periode</div>
-  <div class="rank" id="ana-window"></div>
 </div>
 <div class="modal-backdrop" id="modal-backdrop" onclick="closeModal(event)">
   <div class="modal" onclick="event.stopPropagation()">
@@ -473,11 +469,11 @@ function saveCred(){try{const r=document.getElementById('chk-remember').checked;
 function openFilePicker(){document.getElementById('inp-import').click();}
 // Un seul format d'historique : le CSV du collecteur (heatzy_history.csv). L'ancien JSON reste lisible.
 const CSV_FIELDS=['cur_temp_c','cur_humi_pct','cur_mode','heating','window_open','cft_temp_c','eco_temp_c','timer_switch','derog_mode','derog_time'];
-function parseHistoryCsv(text){const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(l=>l.trim());const head=lines.shift().split(';');const names=head.filter(c=>c.endsWith('_cur_temp_c')).map(c=>c.slice(0,-11));const idx=Object.fromEntries(head.map((c,i)=>[c,i]));const num=v=>v===undefined||v===''?undefined:Number(v);const t10=v=>v===undefined||v===''?undefined:Math.round(Number(v)*10);
+function parseHistoryCsv(text){const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(l=>l.trim()&&l[0]!=='#');const head=lines.shift().split(';');const names=head.filter(c=>c.endsWith('_cur_temp_c')).map(c=>c.slice(0,-11));const idx=Object.fromEntries(head.map((c,i)=>[c,i]));const num=v=>v===undefined||v===''?undefined:Number(v);const t10=v=>v===undefined||v===''?undefined:Math.round(Number(v)*10);
 return lines.map(l=>{const v=l.split(';');const g=(n,f)=>v[idx[n+'_'+f]];const data={};names.forEach(n=>{if(g(n,'cur_temp_c')===undefined||g(n,'cur_temp_c')==='')return;data[n]={cur_temp:t10(g(n,'cur_temp_c')),cur_humi:num(g(n,'cur_humi_pct')),cur_mode:g(n,'cur_mode'),Heating_state:num(g(n,'heating')),window_switch:num(g(n,'window_open')),cft_temp:t10(g(n,'cft_temp_c')),eco_temp:t10(g(n,'eco_temp_c')),timer_switch:num(g(n,'timer_switch'))??-1,derog_mode:num(g(n,'derog_mode'))??0,derog_time:num(g(n,'derog_time'))??0};});return{ts:v[0],data};}).filter(e=>/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(e.ts));}
-async function importFile(inp){const f=inp.files[0];inp.value='';if(!f)return;try{const t=await f.text();const n0=logEntries.length;mergeLog(t.trim().startsWith('[')||t.trim().startsWith('{')?[].concat(JSON.parse(t)||[]):parseHistoryCsv(t));purge();await saveFallback();rebuildHistory();updateLogInfo();setStatus((logEntries.length-n0)+' releves ajoutes depuis '+f.name,'');}catch(e){setStatus('Erreur lecture:'+e.message,'error');}}
+async function importFile(inp){const f=inp.files[0];inp.value='';if(!f)return;try{const t=await f.text();const n0=logEntries.length;const rl=t.split(/\r?\n/).find(l=>l.startsWith('#rooms;'));if(rl){try{const r=JSON.parse(rl.slice(7));Object.assign(floors,r.floors||{});for(const n in r.props||{})Object.assign(roomProps[n]??={},r.props[n]);localStorage.setItem(LSFL,JSON.stringify(floors));localStorage.setItem(LSRP,JSON.stringify(roomProps));if(devices.length)renderCards(lastSnapshot);}catch(e){}}mergeLog(t.trim().startsWith('[')||t.trim().startsWith('{')?[].concat(JSON.parse(t)||[]):parseHistoryCsv(t));purge();await saveFallback();rebuildHistory();updateLogInfo();setStatus((logEntries.length-n0)+' releves ajoutes depuis '+f.name,'');}catch(e){setStatus('Erreur lecture:'+e.message,'error');}}
 // Le fichier importe appartient au collecteur : lecture seule, jamais reecrit
-function mergeLog(entries){const m=new Map(logEntries.map(e=>[e.ts,e]));entries.forEach(e=>m.set(e.ts,e));logEntries=[...m.values()].sort((a,b)=>a.ts.localeCompare(b.ts));}
+function mergeLog(entries,keep){const m=new Map(logEntries.map(e=>[e.ts,e]));entries.forEach(e=>{if(!keep||!m.has(e.ts))m.set(e.ts,e);});logEntries=[...m.values()].sort((a,b)=>a.ts.localeCompare(b.ts));}
 // ── IndexedDB (repli quand pas de File System Access API) ──────────────────
 // Remplace localStorage : pas de limite ~5Mo, pas besoin de tronquer l'historique.
 const IDB_NAME='heatzy-db',IDB_STORE='kv',IDB_KEY='log';
@@ -513,11 +509,13 @@ async function fetchAttr(did){const r=await fetch(API+'/app/devdata/'+did+'/late
 async function sendAttr(did,attrs){const r=await fetch(API+'/app/control/'+did,{method:'POST',headers:{'Content-Type':'application/json','X-Gizwits-Application-Id':AID,'X-Gizwits-User-token':token},body:JSON.stringify({attrs})});return r.ok;}
 
 // ── Cycle principal ──────────────────────────────────────────────────────────
+// Au chargement, affiche l'historique sans connexion : les radiateurs sont deduits des releves
+function showOffline(){if(devices.length||!logEntries.length)return;const names=[...new Set(logEntries.slice(-50).flatMap(e=>Object.keys(e.data||{})))];if(!names.length)return;devices=names.map(n=>({did:null,name:n,offline:true}));buildFilterBar();rebuildHistory();}
 async function doRefresh(){
   setStatus('<span class="spinner"></span>Connexion...','');
   try{
     if(!token){const ok=await auth();if(!ok)return;}
-    if(devices.length===0){setStatus('<span class="spinner"></span>Recuperation...','');await fetchDevices();buildFilterBar();rebuildHistory();}
+    if(devices.length===0||devices[0].offline){devices=[];setStatus('<span class="spinner"></span>Recuperation...','');await fetchDevices();buildFilterBar();rebuildHistory();}
     setStatus('<span class="spinner"></span>Lecture '+devices.length+' appareils...','');
     const res=await Promise.all(devices.map(d=>fetchAttr(d.did)));
     const snap={};devices.forEach((d,i)=>{if(res[i])snap[d.name]=res[i];});
@@ -643,6 +641,12 @@ function renderCards(snap){
 let roomName=null,roomChart=null;
 function openRoom(name){roomName=name;document.getElementById('room').classList.add('open');renderRoom();}
 function closeRoom(){roomName=null;document.getElementById('room').classList.remove('open');}
+// Caracteristiques de la piece (stockees localement) : dimensions en m, portes, fenetres, puissance en W
+const LSRP='heatzy_rooms',PROP_DEF={l:4,w:3.5,h:2.5,doors:1,windows:1,power:1000};
+const PROPS=[['l','Longueur','m',.5,1,30],['w','Largeur','m',.5,1,30],['h','Hauteur','m',.1,1.8,6],['doors','Portes','',1,0,9],['windows','Fenetres','',1,0,20],['power','Puissance','W',100,0,5000]];
+let roomProps={};try{roomProps=JSON.parse(localStorage.getItem(LSRP))||{};}catch(e){}
+const propOf=(n,k)=>roomProps[n]?.[k]??PROP_DEF[k];
+function stepProp(k,dir){const d=PROPS.find(x=>x[0]===k),v=Math.round(Math.min(Math.max(propOf(roomName,k)+dir*d[3],d[4]),d[5])*10)/10;(roomProps[roomName]??={})[k]=v;try{localStorage.setItem(LSRP,JSON.stringify(roomProps));}catch(e){}renderSetpoints();}
 // Consignes Confort / Eco : l'API attend des dixiemes de degre (185 = 18,5 °C)
 // Consignes envoyees mais pas encore relues : l'API renvoie l'ancienne valeur pendant
 // quelques dizaines de secondes, on affiche la valeur envoyee jusqu'a confirmation (3 min max)
@@ -652,7 +656,9 @@ function renderSetpoints(){
   const a=lastSnapshot[roomName],off=!token||!a?' disabled':'';
   const row=(k,label)=>{const v=setpointOf(roomName,k),wait=pendingSet[roomName+'|'+k]?' <small title="Envoyee, en attente de confirmation du radiateur">⏳</small>':'';return `<div><span>${label}</span><button class="btn btn-sm" onclick="stepSetpoint('${k}',-5)"${off}>&minus;</button><b>${v!=null?(v/10).toFixed(1)+' °C':'--'}${wait}</b><button class="btn btn-sm" onclick="stepSetpoint('${k}',5)"${off}>+</button></div>`;};
   const fl=`<div><span>Etage</span><button class="btn btn-sm" onclick="stepFloor(-1)">&minus;</button><b>${floorName(floorOf(roomName))}</b><button class="btn btn-sm" onclick="stepFloor(1)">+</button></div>`;
-  document.getElementById('room-set').innerHTML=row('cft_temp','Confort')+row('eco_temp','Eco')+fl+(off?'<div><span>Actualisez pour modifier les consignes</span></div>':'');
+  const pr=PROPS.map(([k,label,u])=>`<div><span>${label}</span><button class="btn btn-sm" onclick="stepProp('${k}',-1)">&minus;</button><b>${propOf(roomName,k)}${u?' '+u:''}</b><button class="btn btn-sm" onclick="stepProp('${k}',1)">+</button></div>`);
+  const R=a=>`<div class="rs-row">${a.join('')}</div>`;
+  document.getElementById('room-set').innerHTML=R([row('cft_temp','Confort'),row('eco_temp','Eco')])+R([pr[5]])+R([fl])+R(pr.slice(0,3))+R(pr.slice(3,5))+(off?'<div><span>Actualisez pour modifier les consignes</span></div>':'');
 }
 async function stepSetpoint(k,delta){
   const name=roomName,a=lastSnapshot[name],d=devices.find(x=>x.name===name);if(!a||!d)return;
@@ -772,7 +778,7 @@ function renderHeat(){
   drawHeat('hm-all',names,true);
   drawHeat('hm-one',[sel.value],false);
   const rank=names.map(n=>{const v=[...hourlyOn(n,currentWindowHours).values()];return{n,p:v.length?v.reduce((s,x)=>s+x,0)/v.length:null};}).sort((a,b)=>(b.p??-1)-(a.p??-1));
-  document.getElementById('rank').innerHTML=rank.map(r=>`<span>${esc(r.n)}</span><div class="track"><div class="bar" style="width:${(r.p||0)*100}%"></div></div><span class="val">${r.p==null?'--':Math.round(r.p*100)+' %'}</span>`).join('');
+  pie('pie-rank',rank.map(r=>({n:r.n,v:r.p||0,text:r.p==null?'--':Math.round(r.p*100)+' %'})));
   renderAnalyses();
 }
 
@@ -818,6 +824,13 @@ function coolingRuns(s,out){
   });
   close();return runs;
 }
+const pies={};
+function pie(id,rows){
+  const ps=rows.filter(r=>r.v>0),tot=ps.reduce((a,r)=>a+r.v,0),dk=isDark();
+  if(pies[id])pies[id].destroy();
+  pies[id]=new Chart(document.getElementById(id),{type:'pie',data:{labels:ps.map(r=>r.n+' '+r.text),datasets:[{data:ps.map(r=>r.v),backgroundColor:ps.map(r=>COLORS[devices.findIndex(d=>d.name===r.n)%COLORS.length]),borderColor:dk?'#1f1e1b':'#fff'}]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{title:{display:!ps.length,text:'Aucune valeur sur la periode',color:dk?'#9c9a92':'#888780'},legend:{position:'bottom',labels:{color:dk?'#9c9a92':'#888780',boxWidth:12}},tooltip:{callbacks:{label:i=>ps[i.dataIndex].n+' : '+ps[i.dataIndex].text+' ('+Math.round(ps[i.dataIndex].v/tot*100)+' % du total)'}}}}});
+}
 function barList(id,rows){
   const max=Math.max(0,...rows.map(r=>r.v??0));
   document.getElementById(id).innerHTML=rows.sort((a,b)=>(b.v??-1)-(a.v??-1)).map(r=>`<span>${esc(r.n)}</span><div class="track"><div class="bar" style="width:${max>0?Math.max(r.v??0,0)/max*100:0}%"></div></div><span class="val">${r.text}</span>`+(r.note?`<span></span><span class="chart-subtitle" style="grid-column:2/4">${r.note}</span>`:'')).join('');
@@ -826,12 +839,12 @@ async function renderAnalyses(){
   if(!devices.length)return;
   const names=devices.map(d=>d.name).filter(n=>activeFilter.has(n));
   const data=new Map(names.map(n=>[n,samples(n)]));
-  barList('ana-under',names.map(n=>{
+  pie('pie-under',names.map(n=>{
     let total=0,under=0;
     data.get(n).forEach(p=>{if(p.a.cur_mode!=='cft'||!p.a.cft_temp||p.a.cur_temp==null)return;total+=p.d;if(p.a.cur_temp<p.a.cft_temp-5)under+=p.d;});
     const v=total?under/total:null;return{n,v,text:v==null?'--':Math.round(v*100)+' %'};
   }));
-  barList('ana-window',names.map(n=>{
+  pie('pie-window',names.map(n=>{
     const s=data.get(n),v=s.reduce((sum,p)=>sum+(p.a.window_switch===1&&p.a.Heating_state===1?p.d:0),0);
     return{n,v,text:s.length?fmtDuration(v):'--'};
   }));
@@ -1028,7 +1041,7 @@ async function doReturnProg(did,name,btn){
 }
 
 // ── Export CSV ────────────────────────────────────────────────────────────────
-function downloadLog(){if(!logEntries.length){setStatus('Aucun releve.','warn');return;}const dn=[...new Set(logEntries.flatMap(e=>Object.keys(e.data||{})))];const cols=['Horodatage'];dn.forEach(n=>CSV_FIELDS.forEach(f=>cols.push(n+'_'+f)));const c1=v=>v==null?'':(v/10).toFixed(1),s=v=>v??'';const rows=[cols.join(';')];logEntries.forEach(e=>{const row=[e.ts];dn.forEach(n=>{const a=e.data?.[n];if(a)row.push(c1(a.cur_temp),s(a.cur_humi),s(a.cur_mode),s(a.Heating_state),s(a.window_switch),c1(a.cft_temp),c1(a.eco_temp),s(a.timer_switch),s(a.derog_mode),s(a.derog_time));else CSV_FIELDS.forEach(()=>row.push(''));});rows.push(row.join(';'));});const blob=new Blob(['\uFEFF'+rows.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='heatzy_history_'+fmtISO(new Date()).substring(0,10)+'.csv';a.click();URL.revokeObjectURL(url);}
+function downloadLog(){if(!logEntries.length){setStatus('Aucun releve.','warn');return;}const dn=[...new Set(logEntries.flatMap(e=>Object.keys(e.data||{})))];const cols=['Horodatage'];dn.forEach(n=>CSV_FIELDS.forEach(f=>cols.push(n+'_'+f)));const c1=v=>v==null?'':(v/10).toFixed(1),s=v=>v??'';const rows=[cols.join(';')];logEntries.forEach(e=>{const row=[e.ts];dn.forEach(n=>{const a=e.data?.[n];if(a)row.push(c1(a.cur_temp),s(a.cur_humi),s(a.cur_mode),s(a.Heating_state),s(a.window_switch),c1(a.cft_temp),c1(a.eco_temp),s(a.timer_switch),s(a.derog_mode),s(a.derog_time));else CSV_FIELDS.forEach(()=>row.push(''));});rows.push(row.join(';'));});rows.push('#rooms;'+JSON.stringify({floors,props:roomProps}));const blob=new Blob(['\uFEFF'+rows.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='heatzy_history_'+fmtISO(new Date()).substring(0,10)+'.csv';a.click();URL.revokeObjectURL(url);}
 async function clearAll(){if(!confirm('Effacer tout?'))return;history=[];logEntries=[];await idbDel(IDB_KEY);try{localStorage.removeItem(LSL);}catch(e){}updateLogInfo();setStatus('Efface.','');}
 
 // ── Timer + init ──────────────────────────────────────────────────────────────
@@ -1053,7 +1066,7 @@ function getFilteredHistory() {
 
 function startTimer(){clearInterval(timer);const v=parseInt(document.getElementById('inp-interval').value);if(v>0)timer=setInterval(doRefresh,v*1000);}
 document.getElementById('inp-interval').addEventListener('change',startTimer);
-loadCred();loadFallback().then(async()=>{try{const r=await fetch('heatzy_history.csv',{cache:'no-store'});if(r.ok){mergeLog(parseHistoryCsv(await r.text()));purge();rebuildHistory();updateLogInfo();}}catch(e){}});fetchWeather();applyTheme(localStorage.getItem(LST)||'system');document.getElementById('inp-email').focus();
+loadCred();loadFallback().then(async()=>{try{const r=await fetch('heatzy_history.csv',{cache:'no-store'});if(r.ok){mergeLog(parseHistoryCsv(await r.text()),true);purge();rebuildHistory();updateLogInfo();}}catch(e){}showOffline();if(localStorage.getItem(LSR)==='1'&&document.getElementById('inp-email').value)doRefresh();});fetchWeather();applyTheme(localStorage.getItem(LST)||'system');document.getElementById('inp-email').focus();
 // PWA — service worker registration
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});}
 </script>
