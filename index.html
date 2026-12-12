@@ -214,17 +214,12 @@ tbody tr:last-child td{border-bottom:none}
   <button id="tw-1"    class="tw-btn"        data-h="1"    onclick="setTW(this)">1h</button>
   <button id="tw-4"    class="tw-btn"        data-h="4"    onclick="setTW(this)">4h</button>
   <button id="tw-8"    class="tw-btn"        data-h="8"    onclick="setTW(this)">8h</button>
-  <button id="tw-24"   class="tw-btn active" data-h="24"   onclick="setTW(this)">24h</button>
+  <button id="tw-24"   class="tw-btn" data-h="24"   onclick="setTW(this)">24h</button>
   <button id="tw-168"  class="tw-btn"        data-h="168"  onclick="setTW(this)">7 jours</button>
-  <button id="tw-720"  class="tw-btn"        data-h="720"  onclick="setTW(this)">30 jours</button>
+  <button id="tw-720"  class="tw-btn active"        data-h="720"  onclick="setTW(this)">30 jours</button>
   <button id="tw-8760" class="tw-btn"        data-h="8760" onclick="setTW(this)">1 an</button>
 </div>
-  <div class="chart-header"><span class="chart-title">Quand chauffe-t-on ? Tous les radiateurs</span>
-    <div class="hm-ctrl" id="hm-periods">
-      <button class="tw-btn" data-h="168" onclick="setHeatPeriod(this)">7 jours</button>
-      <button class="tw-btn active" data-h="720" onclick="setHeatPeriod(this)">30 jours</button>
-      <button class="tw-btn" data-h="8760" onclick="setHeatPeriod(this)">1 an</button>
-    </div></div>
+  <div class="chart-header"><span class="chart-title">Quand chauffe-t-on ? Tous les radiateurs</span></div>
   <div class="hm" id="hm-all"></div>
   <div class="hm-info" id="hm-all-info"></div>
 </div>
@@ -235,20 +230,10 @@ tbody tr:last-child td{border-bottom:none}
   <div class="hm-info" id="hm-one-info"></div>
 </div>
 <div class="chart-wrap">
-  <div class="chart-header"><span class="chart-title">Temps en chauffe par radiateur (%)</span>
-    <div class="hm-ctrl" id="rank-periods">
-      <button class="tw-btn active" data-h="24" onclick="setRankPeriod(this)">24h</button>
-      <button class="tw-btn" data-h="168" onclick="setRankPeriod(this)">7 jours</button>
-      <button class="tw-btn" data-h="720" onclick="setRankPeriod(this)">30 jours</button>
-    </div></div>
+  <div class="chart-header"><span class="chart-title">Temps en chauffe par radiateur (%)</span></div>
   <div class="rank" id="rank"></div>
 </div>
 <div class="section-title">Analyses</div>
-<div class="hm-ctrl" id="ana-periods" style="margin-bottom:10px">
-  <button class="tw-btn" data-h="168" onclick="setAnaPeriod(this)">7 jours</button>
-  <button class="tw-btn active" data-h="720" onclick="setAnaPeriod(this)">30 jours</button>
-  <button class="tw-btn" data-h="2160" onclick="setAnaPeriod(this)">90 jours</button>
-</div>
 <div class="chart-wrap">
   <div class="chart-title">Refroidissement par piece (&deg;C perdus par heure)</div>
   <div class="chart-subtitle">Mediane des arrets d'au moins 1 h, fenetre fermee. Plus la barre est longue, plus la piece perd vite</div>
@@ -294,9 +279,10 @@ tbody tr:last-child td{border-bottom:none}
     <div class="room-now" id="room-now"></div>
     <div class="room-set" id="room-set"></div>
     <div class="room-periods">
-      <button class="tw-btn room-btn active" data-h="24" onclick="setRoomPeriod(this)">24h</button>
-      <button class="tw-btn room-btn" data-h="168" onclick="setRoomPeriod(this)">7 jours</button>
-      <button class="tw-btn room-btn" data-h="720" onclick="setRoomPeriod(this)">30 jours</button>
+      <button class="tw-btn" data-h="24" onclick="setTW(this)">24h</button>
+      <button class="tw-btn" data-h="168" onclick="setTW(this)">7 jours</button>
+      <button class="tw-btn" data-h="720" onclick="setTW(this)">30 jours</button>
+      <button class="tw-btn" data-h="8760" onclick="setTW(this)">1 an</button>
     </div>
     <div class="room-chart"><canvas id="room-chart"></canvas></div>
     <div class="chart-subtitle">Zones orange = radiateur en chauffe</div>
@@ -654,7 +640,7 @@ function renderCards(snap){
 }
 
 // ── Vue par radiateur ───────────────────────────────────────────────────────
-let roomName=null,roomHours=24,roomChart=null;
+let roomName=null,roomChart=null;
 function openRoom(name){roomName=name;document.getElementById('room').classList.add('open');renderRoom();}
 function closeRoom(){roomName=null;document.getElementById('room').classList.remove('open');}
 // Consignes Confort / Eco : l'API attend des dixiemes de degre (185 = 18,5 °C)
@@ -681,7 +667,6 @@ async function stepSetpoint(k,delta){
   else setStatus('✗ Erreur envoi consigne a '+esc(name),'error');
   if(roomName===name)renderSetpoints();
 }
-function setRoomPeriod(btn){roomHours=parseInt(btn.dataset.h);document.querySelectorAll('.room-btn').forEach(b=>b.classList.toggle('active',b===btn));renderRoom();}
 // Periodes de chauffe : un releve "en chauffe" vaut jusqu'au suivant, sauf trou de collecte (5 min par defaut)
 function heatingPeriods(pts,gapMs,now){
   const out=[];
@@ -695,10 +680,10 @@ function heatingPeriods(pts,gapMs,now){
   return out;
 }
 function fmtDuration(ms){const m=Math.round(ms/60000);return m<60?m+' min':Math.floor(m/60)+' h '+String(m%60).padStart(2,'0');}
-function fmtStamp(t){const d=new Date(t);return roomHours<=24?d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});}
+function fmtStamp(t){const d=new Date(t);return currentWindowHours<=24?d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});}
 function renderRoom(){
   if(!roomName)return;
-  const now=Date.now(),from=now-roomHours*3600000;
+  const now=Date.now(),from=now-currentWindowHours*3600000;
   const gap=Math.max((parseInt(document.getElementById('inp-interval').value)||300)*2,900)*1000;
   const pts=history.filter(h=>h.data[roomName]&&h.ts.getTime()>=from).map(h=>{const a=h.data[roomName];return{t:h.ts.getTime(),temp:a.cur_temp!=null?a.cur_temp/10:null,humi:a.cur_humi??null,heat:a.Heating_state};});
   const periods=heatingPeriods(pts,gap,now);
@@ -719,7 +704,7 @@ function renderRoom(){
     options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'nearest',axis:'x',intersect:false},
       plugins:{legend:{labels:{color,boxWidth:12}},tooltip:{callbacks:{title:i=>i.length?fmtStamp(i[0].parsed.x):''}}},
       scales:{x:{type:'linear',min:from,max:now,afterBuildTicks:ax=>{ax.ticks=[0,1,2,3,4].map(i=>({value:from+i*(now-from)/4}));},
-        ticks:{color,maxRotation:0,autoSkip:true,callback:v=>roomHours<=24?fmtStamp(v):new Date(v).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})}},
+        ticks:{color,maxRotation:0,autoSkip:true,callback:v=>currentWindowHours<=24?fmtStamp(v):new Date(v).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})}},
         y:{position:'left',suggestedMin:15,suggestedMax:22,ticks:{color,callback:v=>v+'°'}},
         h:{position:'right',min:0,max:100,grid:{drawOnChartArea:false},ticks:{color,callback:v=>v+'%'}}}}});
   document.getElementById('room-list').innerHTML=periods.length
@@ -750,10 +735,6 @@ function labelsWithGaps(filtered,gapThresholdMs){
 
 
 // ── Heatmaps et classement ──────────────────────────────────────────────────
-let heatHours=720,rankHours=24;
-function pickPeriod(btn){btn.parentNode.querySelectorAll('.tw-btn').forEach(b=>b.classList.toggle('active',b===btn));return parseInt(btn.dataset.h);}
-function setHeatPeriod(btn){heatHours=pickPeriod(btn);renderHeat();}
-function setRankPeriod(btn){rankHours=pickPeriod(btn);renderHeat();}
 // Moyenne par heure calendaire, pour qu'une heure relevee toutes les minutes ne pese pas plus qu'une autre
 function hourlyOn(name,hours){
   const from=Date.now()-hours*3600000,m=new Map();
@@ -764,7 +745,7 @@ function hourlyOn(name,hours){
 // Grille jour de semaine x heure : part moyenne des radiateurs en chauffe
 function heatGrid(names){
   const hours=new Map();
-  names.forEach(n=>hourlyOn(n,heatHours).forEach((v,k)=>{const c=hours.get(k)||{on:0,n:0,by:[]};c.on+=v;c.n++;c.by.push([n,v]);hours.set(k,c);}));
+  names.forEach(n=>hourlyOn(n,currentWindowHours).forEach((v,k)=>{const c=hours.get(k)||{on:0,n:0,by:[]};c.on+=v;c.n++;c.by.push([n,v]);hours.set(k,c);}));
   const grid=Array.from({length:7},()=>Array.from({length:24},()=>({share:0,count:0,n:0,by:[]})));
   hours.forEach((c,k)=>{const d=new Date(k),cell=grid[(d.getDay()+6)%7][d.getHours()];cell.share+=c.on/c.n;cell.count+=c.on;cell.n++;c.by.forEach(([n,v])=>{let b=cell.by.find(x=>x[0]===n);if(!b)cell.by.push(b=[n,0,0]);b[1]+=v;b[2]++;});});
   return grid;
@@ -790,18 +771,17 @@ function renderHeat(){
   if(sel.options.length!==devices.length){sel.innerHTML='';devices.forEach(d=>sel.add(new Option(d.name,d.name)));}
   drawHeat('hm-all',names,true);
   drawHeat('hm-one',[sel.value],false);
-  const rank=names.map(n=>{const v=[...hourlyOn(n,rankHours).values()];return{n,p:v.length?v.reduce((s,x)=>s+x,0)/v.length:null};}).sort((a,b)=>(b.p??-1)-(a.p??-1));
+  const rank=names.map(n=>{const v=[...hourlyOn(n,currentWindowHours).values()];return{n,p:v.length?v.reduce((s,x)=>s+x,0)/v.length:null};}).sort((a,b)=>(b.p??-1)-(a.p??-1));
   document.getElementById('rank').innerHTML=rank.map(r=>`<span>${esc(r.n)}</span><div class="track"><div class="bar" style="width:${(r.p||0)*100}%"></div></div><span class="val">${r.p==null?'--':Math.round(r.p*100)+' %'}</span>`).join('');
   renderAnalyses();
 }
 
 // ── Analyses ────────────────────────────────────────────────────────────────
-let anaHours=720,outCache=null;
-function setAnaPeriod(btn){anaHours=pickPeriod(btn);renderAnalyses();}
+let outCache=null;
 function sampleGap(){return Math.max((parseInt(document.getElementById('inp-interval').value)||300)*2,900)*1000;}
 // Releves d'un radiateur sur la periode, avec la duree que chacun represente
 function samples(name){
-  const now=Date.now(),from=now-anaHours*3600000,gap=sampleGap();
+  const now=Date.now(),from=now-currentWindowHours*3600000,gap=sampleGap();
   const s=history.filter(h=>h.data[name]&&h.ts.getTime()>=from).map(h=>({t:h.ts.getTime(),a:h.data[name]}));
   s.forEach((p,i)=>{const n=s[i+1];p.linked=!!n&&n.t-p.t<=gap;p.d=p.linked?n.t-p.t:Math.min(300000,now-p.t);});
   return s;
@@ -1054,15 +1034,15 @@ async function clearAll(){if(!confirm('Effacer tout?'))return;history=[];logEntr
 // ── Timer + init ──────────────────────────────────────────────────────────────
 
 // ── Fenetre temporelle ─────────────────────────────────────────────────────
-let currentWindowHours = 24;
+let currentWindowHours = 720;
 
 function setTW(btn) {
   currentWindowHours = parseInt(btn.dataset.h);
-  document.querySelectorAll('.tw-btn').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active');
+  document.querySelectorAll('[onclick^="setTW"]').forEach(b => b.classList.toggle('active', b.dataset.h === btn.dataset.h));
   // Recalculer les stats chauffe% sur les cartes
   if(lastSnapshot && Object.keys(lastSnapshot).length) renderCards(lastSnapshot);
   applyFilter();
+  if(roomName&&document.getElementById('room').classList.contains('open'))renderRoom();
 }
 
 function getFilteredHistory() {
