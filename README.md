@@ -2,6 +2,10 @@
 
 Self-hosted dashboard for [Heatzy Pilote Pro](https://heatzy.com/pilote-pro) smart radiator controllers. Real-time monitoring, scheduling, and control — all from a single HTML file.
 
+> **Unofficial project.** Not affiliated with, endorsed by or supported by Heatzy or Gizwits. "Heatzy" and "Pilote Pro" belong to their respective owners.
+>
+> **Works with Heatzy Pilote Pro only.** Other Heatzy products (Pilote, Pilote V1/V2, Glow, Flam, etc.) are not supported and have not been tested.
+
 ![Dashboard screenshot](screenshot.png)
 
 ## Features
