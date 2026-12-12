@@ -250,12 +250,6 @@ tbody tr:last-child td{border-bottom:none}
   <button class="tw-btn" data-h="2160" onclick="setAnaPeriod(this)">90 jours</button>
 </div>
 <div class="chart-wrap">
-  <div class="chart-title">Chauffe par jour selon la temperature exterieure</div>
-  <div class="chart-subtitle">Un point = un jour releve au moins 18 h. Vertical : heures de chauffe cumulees des radiateurs</div>
-  <div class="chart-container"><canvas id="chart-weather"></canvas></div>
-  <div class="hm-info" id="weather-info"></div>
-</div>
-<div class="chart-wrap">
   <div class="chart-title">Refroidissement par piece (&deg;C perdus par heure)</div>
   <div class="chart-subtitle">Mediane des arrets d'au moins 1 h, fenetre fermee. Plus la barre est longue, plus la piece perd vite</div>
   <div class="rank" id="ana-cool"></div>
@@ -802,7 +796,7 @@ function renderHeat(){
 }
 
 // ── Analyses ────────────────────────────────────────────────────────────────
-let anaHours=720,outCache=null,weatherChart=null;
+let anaHours=720,outCache=null;
 function setAnaPeriod(btn){anaHours=pickPeriod(btn);renderAnalyses();}
 function sampleGap(){return Math.max((parseInt(document.getElementById('inp-interval').value)||300)*2,900)*1000;}
 // Releves d'un radiateur sur la periode, avec la duree que chacun represente
@@ -869,27 +863,6 @@ async function renderAnalyses(){
     const norm=runs.filter(r=>r.delta>3).map(r=>r.rate*10/r.delta);
     return{n,v,text:v.toFixed(2),note:`${runs.length} arrets`+(norm.length>=3?` · ${median(norm).toFixed(2)} pour 10 °C d'ecart avec l'exterieur`:'')};
   }));
-  // Un point par jour : part moyenne de chauffe x 24 h, cumulee sur les radiateurs
-  const days=new Map();
-  names.forEach(n=>hourlyOn(n,anaHours).forEach((v,k)=>{
-    const day=new Date(k).setHours(0,0,0,0);
-    const d=days.get(day)||new Map();days.set(day,d);
-    const r=d.get(n)||{on:0,hours:0};r.on+=v;r.hours++;d.set(n,r);
-  }));
-  const ext=new Map();
-  if(out)out.forEach((v,t)=>{if(v==null||t>Date.now())return;const day=new Date(t).setHours(0,0,0,0);const e=ext.get(day)||{sum:0,n:0};e.sum+=v;e.n++;ext.set(day,e);});
-  const points=[];
-  days.forEach((radiators,day)=>{
-    const full=[...radiators.values()].filter(r=>r.hours>=18),e=ext.get(day);
-    if(!full.length||full.length!==names.length||!e||e.n<18)return;
-    points.push({x:e.sum/e.n,y:full.reduce((a,r)=>a+r.on/r.hours*24,0),day});
-  });
-  document.getElementById('weather-info').textContent=!hasCoords()?'Configurez la localisation avec le bouton Meteo.':!out?'Meteo indisponible.':points.length?points.length+' jours affiches. Touchez un point.':'Pas encore de journee assez complete.';
-  const color=isDark()?'#9c9a92':'#888780',grid={color:isDark()?'rgba(255,255,255,.06)':'rgba(0,0,0,.06)'};
-  if(weatherChart)weatherChart.destroy();
-  weatherChart=new Chart(document.getElementById('chart-weather'),{type:'scatter',data:{datasets:[{data:points,backgroundColor:'#D85A30',pointRadius:4,pointHitRadius:12}]},
-    options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:i=>new Date(i.raw.day).toLocaleDateString('fr-FR')+' : '+i.raw.x.toFixed(1)+' °C, '+i.raw.y.toFixed(1)+' h'}}},
-      scales:{x:{title:{display:true,text:'Temperature exterieure moyenne (°C)',color},ticks:{color},grid},y:{beginAtZero:true,title:{display:true,text:'Heures de chauffe',color},ticks:{color},grid}}}});
 }
 
 // ── Tableau ──────────────────────────────────────────────────────────────────
