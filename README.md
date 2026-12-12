@@ -7,16 +7,17 @@ Self-hosted dashboard for [Heatzy Pilote Pro](https://heatzy.com/pilote-pro) sma
 ## Features
 
 - **Real-time monitoring** — Temperature, humidity, heating state, window detection for all radiators
-- **Temperature vs setpoint chart** — Actual temperature (solid) overlaid with active setpoint (dashed) per room
 - **Outdoor weather** — Open-Meteo integration with indoor/outdoor delta (no API key needed)
-- **Stacked heating chart** — See how many radiators are ON simultaneously
 - **Schedule viewer/editor** — 48-slot (30-min) weekly grid, decoded per official Heatzy OpenAPI 3 spec
 - **Mode override** — One-click mode change (Comfort/Eco/Frost/Off) with return-to-schedule
 - **365-day history** — one CSV format (`heatzy_history.csv`, same columns as the collector): "Exporter historique" saves it, "Importer historique" merges it back (legacy JSON logs are still accepted)
 - **PWA files included** — Web manifest and service worker
-- **Per-radiator view** — Tap a card: temperature, humidity and heating periods over 24h, 7 or 30 days
-- **Heating heatmaps** — Weekday x hour, all radiators or one, plus heating-time ranking per radiator
-- **Analyses** — Daily heating vs outdoor temperature, room cooling rate, time below comfort setpoint, heating with open window
+- **Per-radiator view** — Tap a card: temperature, humidity and heating periods over the selected period
+- **Heating heatmaps** — Weekday x hour, all radiators (each cell lists every radiator's share) or one
+- **Pie charts** — Heating time per radiator, time below the comfort setpoint, heating with an open window
+- **Analyses** — Room cooling rate (°C lost per hour)
+- **Room details** — Per radiator: floor, size (m), doors, windows and power, saved in the exported history and restored on import
+- **One period bar** — A single period selector drives heatmaps, pies, analyses and the room view
 - **Dark/Light/System theme** — Persisted toggle, charts auto-adapt
 - **Data gap visualization** — Periods without collection shown as breaks, not fake lines
 
