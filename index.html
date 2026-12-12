@@ -270,10 +270,6 @@ tbody tr:last-child td{border-bottom:none}
   <div class="chart-subtitle">Duree approximative sur la periode</div>
   <div class="rank" id="ana-window"></div>
 </div>
-<div class="section-title">Releves (50 derniers)</div>
-<div class="table-wrap">
-  <table><thead><tr id="table-head"><th>Heure</th></tr></thead><tbody id="table-body"></tbody></table>
-</div>
 <div class="modal-backdrop" id="modal-backdrop" onclick="closeModal(event)">
   <div class="modal" onclick="event.stopPropagation()">
     <div class="modal-header">
@@ -358,7 +354,7 @@ const COLORS=['#378ADD','#1D9E75','#D85A30','#D4537E','#7F77DD','#BA7517','#E24B
 const DAYS=['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'];
 
 let token=null,devices=[],activeFilter=new Set(),history=[],logEntries=[];
-let timer=null,headersBuilt=false;
+let timer=null;
 let modalDid=null,schedState={},lastSnapshot={},debugMode=false;
 let weatherData=null,weatherHistory=[];
 
@@ -514,7 +510,7 @@ async function loadFallback(){const r=await idbGet(IDB_KEY);if(r&&r.length){logE
 async function saveFallback(){await idbSet(IDB_KEY,logEntries);}
 function purge(){const c=new Date();c.setDate(c.getDate()-MAX_DAYS);const cs=fmtISO(c);logEntries=logEntries.filter(e=>e.ts>=cs);}
 function updateLogInfo(){const el=document.getElementById('log-info');if(!logEntries.length){el.textContent='Aucun releve.';el.className='log-info';return;}el.textContent=logEntries.length+' releves · '+logEntries[0].ts.substring(0,10)+' -> '+logEntries[logEntries.length-1].ts.substring(0,10);el.className='log-info active';}
-function rebuildHistory(){if(!devices.length||!logEntries.length)return;const out=new Map(history.map(h=>[fmtISO(h.ts),h.outTemp]));history=logEntries.slice(-MAX_PTS).map(e=>({ts:new Date(e.ts),data:e.data||{},outTemp:out.get(e.ts)}));{updateTable();renderHeat();}}
+function rebuildHistory(){if(!devices.length||!logEntries.length)return;const out=new Map(history.map(h=>[fmtISO(h.ts),h.outTemp]));history=logEntries.slice(-MAX_PTS).map(e=>({ts:new Date(e.ts),data:e.data||{},outTemp:out.get(e.ts)}));renderHeat();}
 
 // ── Filtre ───────────────────────────────────────────────────────────────────
 function buildFilterBar(){
@@ -527,10 +523,8 @@ function filterAll(s){devices.forEach(d=>s?activeFilter.add(d.name):activeFilter
 function saveFilter(){try{localStorage.setItem(LSF,JSON.stringify([...activeFilter]));}catch(e){}}
 function applyFilter(){
   document.querySelectorAll('.card[data-name]').forEach(el=>{el.style.display=activeFilter.has(el.dataset.name)?'':'none';});
-  updateTableVis();
   renderHeat();
 }
-function updateTableVis(){document.querySelectorAll('#table-head th').forEach((th,i)=>{if(i===0)return;const di=Math.floor((i-1)/7);if(di<devices.length)th.style.display=activeFilter.has(devices[di].name)?'':'none';});document.querySelectorAll('#table-body tr').forEach(tr=>{Array.from(tr.cells).forEach((td,i)=>{if(i===0)return;const di=Math.floor((i-1)/7);if(di<devices.length)td.style.display=activeFilter.has(devices[di].name)?'':'none';});});}
 
 // ── API ──────────────────────────────────────────────────────────────────────
 async function auth(){const e=document.getElementById('inp-email').value.trim(),p=document.getElementById('inp-pass').value;if(!e||!p){setStatus('Email et mot de passe requis.','error');return false;}const r=await fetch(API+'/app/login',{method:'POST',headers:{'Content-Type':'application/json','X-Gizwits-Application-Id':AID},body:JSON.stringify({username:e,password:p,lang:'fr'})});if(!r.ok){const er=await r.json().catch(()=>({}));setStatus('Erreur auth:'+(er.error_message||r.status),'error');return false;}token=(await r.json()).token;saveCred();return true;}
@@ -543,7 +537,7 @@ async function doRefresh(){
   setStatus('<span class="spinner"></span>Connexion...','');
   try{
     if(!token){const ok=await auth();if(!ok)return;}
-    if(devices.length===0){setStatus('<span class="spinner"></span>Recuperation...','');await fetchDevices();buildFilterBar();buildTableHead();rebuildHistory();}
+    if(devices.length===0){setStatus('<span class="spinner"></span>Recuperation...','');await fetchDevices();buildFilterBar();rebuildHistory();}
     setStatus('<span class="spinner"></span>Lecture '+devices.length+' appareils...','');
     const res=await Promise.all(devices.map(d=>fetchAttr(d.did)));
     const snap={};devices.forEach((d,i)=>{if(res[i])snap[d.name]=res[i];});
@@ -553,7 +547,7 @@ async function doRefresh(){
     history.push({ts:now,data:snap,outTemp});if(history.length>MAX_PTS)history.shift();
     const entry={ts:fmtISO(now),data:{}};devices.forEach(d=>{const a=snap[d.name];if(a)entry.data[d.name]={cur_temp:a.cur_temp,cur_humi:a.cur_humi,cur_mode:a.cur_mode,Heating_state:a.Heating_state,window_switch:a.window_switch,cft_temp:a.cft_temp,eco_temp:a.eco_temp,timer_switch:a.timer_switch??-1,derog_mode:a.derog_mode??0,derog_time:a.derog_time??0};});
     logEntries.push(entry);purge();await saveFallback();updateLogInfo();
-    renderCards(snap);updateTable();applyFilter();renderWeather();
+    renderCards(snap);applyFilter();renderWeather();
     if(!timer)startTimer();
     renderRoom();
     // Meteo toutes les 15 min (~3 refresh a 5 min)
@@ -899,8 +893,6 @@ async function renderAnalyses(){
 }
 
 // ── Tableau ──────────────────────────────────────────────────────────────────
-function buildTableHead(){if(headersBuilt)return;headersBuilt=true;const tr=document.getElementById('table-head');devices.forEach(d=>{['T','HR%','Mode','Source','Derog','Chauffe','Fenetre'].forEach(c=>{const th=document.createElement('th');th.textContent=d.name+' '+c;tr.appendChild(th);});});}
-function updateTable(){const tb=document.getElementById('table-body');tb.innerHTML='';[...getFilteredHistory()].reverse().slice(0,50).forEach(h=>{let html=`<td>${fmtTime(h.ts)}</td>`;devices.forEach(d=>{const a=h.data[d.name];if(a){const src=a.timer_switch===1?'Prog':a.timer_switch===0?'Manuel':'?';const dm=a.derog_mode??0;const dl=['','\u2708','\u26A1','\uD83D\uDC64'][dm]||'';html+=`<td>${(a.cur_temp/10).toFixed(1)}</td><td>${a.cur_humi}%</td><td>${getModeLabel(a.cur_mode)}</td><td>${src}</td><td>${dl}</td><td style="color:${a.Heating_state?'var(--danger)':'var(--muted)'}">${a.Heating_state?'OUI':'-'}</td><td style="color:${a.window_switch?'var(--warn)':'var(--muted)'}">${a.window_switch?'OUI':'-'}</td>`;}else html+='<td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td>';});const tr=document.createElement('tr');tr.innerHTML=html;tb.appendChild(tr);});}
 
 // ── Modal planning 48x30min ──────────────────────────────────────────────────
 function openModal(did,name){
@@ -1084,7 +1076,7 @@ async function doReturnProg(did,name,btn){
 
 // ── Export CSV ────────────────────────────────────────────────────────────────
 function downloadLog(){if(!logEntries.length){setStatus('Aucun releve.','warn');return;}const dn=[...new Set(logEntries.flatMap(e=>Object.keys(e.data||{})))];const cols=['Horodatage'];dn.forEach(n=>CSV_FIELDS.forEach(f=>cols.push(n+'_'+f)));const c1=v=>v==null?'':(v/10).toFixed(1),s=v=>v??'';const rows=[cols.join(';')];logEntries.forEach(e=>{const row=[e.ts];dn.forEach(n=>{const a=e.data?.[n];if(a)row.push(c1(a.cur_temp),s(a.cur_humi),s(a.cur_mode),s(a.Heating_state),s(a.window_switch),c1(a.cft_temp),c1(a.eco_temp),s(a.timer_switch),s(a.derog_mode),s(a.derog_time));else CSV_FIELDS.forEach(()=>row.push(''));});rows.push(row.join(';'));});const blob=new Blob(['\uFEFF'+rows.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='heatzy_history_'+fmtISO(new Date()).substring(0,10)+'.csv';a.click();URL.revokeObjectURL(url);}
-async function clearAll(){if(!confirm('Effacer tout?'))return;history=[];logEntries=[];await idbDel(IDB_KEY);try{localStorage.removeItem(LSL);}catch(e){}document.getElementById('table-body').innerHTML='';updateLogInfo();setStatus('Efface.','');}
+async function clearAll(){if(!confirm('Effacer tout?'))return;history=[];logEntries=[];await idbDel(IDB_KEY);try{localStorage.removeItem(LSL);}catch(e){}updateLogInfo();setStatus('Efface.','');}
 
 // ── Timer + init ──────────────────────────────────────────────────────────────
 
@@ -1095,7 +1087,6 @@ function setTW(btn) {
   currentWindowHours = parseInt(btn.dataset.h);
   document.querySelectorAll('.tw-btn').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
-  updateTable();
   // Recalculer les stats chauffe% sur les cartes
   if(lastSnapshot && Object.keys(lastSnapshot).length) renderCards(lastSnapshot);
   applyFilter();
