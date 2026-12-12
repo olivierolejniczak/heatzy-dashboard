@@ -25,6 +25,10 @@ Self-hosted dashboard for [Heatzy Pilote Pro](https://heatzy.com/pilote-pro) sma
 - **Dark/Light/System theme** — Persisted toggle, charts auto-adapt
 - **Data gap visualization** — Periods without collection shown as breaks, not fake lines
 
+## Packages
+
+`packaging/build.sh` builds `dist/heatzy-linux.tar.gz` (systemd: collector + web on port 8088, `install.sh`), `dist/heatzy-windows.zip` (scheduled tasks, `install.ps1`, needs Python 3.7+) and the Docker image `heatzy-dashboard` (`packaging/docker/docker-compose.yml`, set `HEATZY_EMAIL` / `HEATZY_PASSWORD`). Tested: Docker, and Linux in a Debian 12 VM. **Windows is untested.** The web server (`collector/heatzy_serve.py`) has no authentication: use it on a trusted LAN only.
+
 ## How it works
 
 A single static HTML file (`index.html`) that calls the Heatzy (Gizwits) cloud API directly from the browser. No server, no database, no dependencies beyond a modern browser.
