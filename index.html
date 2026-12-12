@@ -791,7 +791,7 @@ function drawHeat(id,names,showCount){
     const cell=el.appendChild(document.createElement('i'));
     if(!c.n){cell.className='nodata';return;}
     const share=c.share/c.n;cell.style.background=heatColor(share);
-    const text=DAYS[d]+' '+h+'h-'+(h+1)+'h : '+Math.round(share*100)+' % du temps en chauffe'+(showCount?'. '+c.by.map(([n,s,k])=>[n,s/k]).sort((a,b)=>b[1]-a[1]).map(([n,v])=>n+' '+Math.round(v*100)+' %').join(', '):'');
+    const text=DAYS[d]+' '+h+'h-'+(h+1)+'h : '+Math.round(share*100)+' % du temps en chauffe'+(showCount?c.by.map(([n,s,k])=>[n,Math.round(s/k*100)]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).map(([n,v])=>n+' '+v+' %').join(', ').replace(/^(?=.)/,'. '):'');
     cell.title=text;cell.onclick=()=>{el.querySelectorAll('.sel').forEach(x=>x.classList.remove('sel'));cell.classList.add('sel');info.textContent=text;};
   });});
 }
