@@ -471,7 +471,7 @@ function openFilePicker(){document.getElementById('inp-import').click();}
 const CSV_FIELDS=['cur_temp_c','cur_humi_pct','cur_mode','heating','window_open','cft_temp_c','eco_temp_c','timer_switch','derog_mode','derog_time'];
 function parseHistoryCsv(text){const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(l=>l.trim()&&l[0]!=='#');const head=lines.shift().split(';');const names=head.filter(c=>c.endsWith('_cur_temp_c')).map(c=>c.slice(0,-11));const idx=Object.fromEntries(head.map((c,i)=>[c,i]));const num=v=>v===undefined||v===''?undefined:Number(v);const t10=v=>v===undefined||v===''?undefined:Math.round(Number(v)*10);
 return lines.map(l=>{const v=l.split(';');const g=(n,f)=>v[idx[n+'_'+f]];const data={};names.forEach(n=>{if(g(n,'cur_temp_c')===undefined||g(n,'cur_temp_c')==='')return;data[n]={cur_temp:t10(g(n,'cur_temp_c')),cur_humi:num(g(n,'cur_humi_pct')),cur_mode:g(n,'cur_mode'),Heating_state:num(g(n,'heating')),window_switch:num(g(n,'window_open')),cft_temp:t10(g(n,'cft_temp_c')),eco_temp:t10(g(n,'eco_temp_c')),timer_switch:num(g(n,'timer_switch'))??-1,derog_mode:num(g(n,'derog_mode'))??0,derog_time:num(g(n,'derog_time'))??0};});return{ts:v[0],data};}).filter(e=>/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(e.ts));}
-async function importFile(inp){const f=inp.files[0];inp.value='';if(!f)return;try{const t=await f.text();const n0=logEntries.length;const rl=t.split(/\r?\n/).find(l=>l.startsWith('#rooms;'));if(rl){try{const r=JSON.parse(rl.slice(7));Object.assign(floors,r.floors||{});for(const n in r.props||{})Object.assign(roomProps[n]??={},r.props[n]);localStorage.setItem(LSFL,JSON.stringify(floors));localStorage.setItem(LSRP,JSON.stringify(roomProps));if(devices.length)renderCards(lastSnapshot);}catch(e){}}mergeLog(t.trim().startsWith('[')||t.trim().startsWith('{')?[].concat(JSON.parse(t)||[]):parseHistoryCsv(t));purge();await saveFallback();rebuildHistory();updateLogInfo();setStatus((logEntries.length-n0)+' releves ajoutes depuis '+f.name,'');}catch(e){setStatus('Erreur lecture:'+e.message,'error');}}
+async function importFile(inp){const f=inp.files[0];inp.value='';if(!f)return;try{const t=await f.text();const n0=logEntries.length;const rl=t.split(/\r?\n/).find(l=>l.startsWith('#rooms;'));if(rl){try{const r=JSON.parse(rl.slice(7));Object.assign(floors,r.floors||{});for(const n in r.props||{})Object.assign(roomProps[n]??={},r.props[n]);localStorage.setItem(LSFL,JSON.stringify(floors));localStorage.setItem(LSRP,JSON.stringify(roomProps));if(devices.length)renderCards(lastSnapshot);}catch(e){}}mergeLog(t.trim().startsWith('[')||t.trim().startsWith('{')?[].concat(JSON.parse(t)||[]):parseHistoryCsv(t));purge();await saveFallback();rebuildHistory();updateLogInfo();setStatus((logEntries.length-n0)+' releves ajoutes depuis '+esc(f.name),'');}catch(e){setStatus('Erreur lecture:'+esc(e.message),'error');}}
 // Le fichier importe appartient au collecteur : lecture seule, jamais reecrit
 function mergeLog(entries,keep){const m=new Map(logEntries.map(e=>[e.ts,e]));entries.forEach(e=>{if(!keep||!m.has(e.ts))m.set(e.ts,e);});logEntries=[...m.values()].sort((a,b)=>a.ts.localeCompare(b.ts));}
 // ── IndexedDB (repli quand pas de File System Access API) ──────────────────
@@ -503,15 +503,15 @@ function applyFilter(){
 }
 
 // ── API ──────────────────────────────────────────────────────────────────────
-async function auth(){const e=document.getElementById('inp-email').value.trim(),p=document.getElementById('inp-pass').value;if(!e||!p){setStatus('Email et mot de passe requis.','error');return false;}const r=await fetch(API+'/app/login',{method:'POST',headers:{'Content-Type':'application/json','X-Gizwits-Application-Id':AID},body:JSON.stringify({username:e,password:p,lang:'fr'})});if(!r.ok){const er=await r.json().catch(()=>({}));setStatus('Erreur auth:'+(er.error_message||r.status),'error');return false;}token=(await r.json()).token;saveCred();return true;}
+async function auth(){const e=document.getElementById('inp-email').value.trim(),p=document.getElementById('inp-pass').value;if(!e||!p){setStatus('Email et mot de passe requis.','error');return false;}const r=await fetch(API+'/app/login',{method:'POST',headers:{'Content-Type':'application/json','X-Gizwits-Application-Id':AID},body:JSON.stringify({username:e,password:p,lang:'fr'})});if(!r.ok){const er=await r.json().catch(()=>({}));setStatus('Erreur auth:'+esc(er.error_message||r.status),'error');return false;}token=(await r.json()).token;saveCred();return true;}
 async function fetchDevices(){const r=await fetch(API+'/app/bindings?limit=30&skip=0',{headers:{'X-Gizwits-Application-Id':AID,'X-Gizwits-User-token':token}});if(!r.ok)throw new Error('Echec bindings:'+r.status);devices=((await r.json()).devices||[]).map(d=>({did:d.did,name:d.dev_alias||d.did}));}
-async function fetchAttr(did){const r=await fetch(API+'/app/devdata/'+did+'/latest',{headers:{'X-Gizwits-Application-Id':AID,'X-Gizwits-User-token':token}});if(!r.ok)return null;return(await r.json()).attr||null;}
+async function fetchAttr(did){const r=await fetch(API+'/app/devdata/'+did+'/latest',{headers:{'X-Gizwits-Application-Id':AID,'X-Gizwits-User-token':token}});if(r.status===401)throw new Error('401 session expiree');if(!r.ok)return null;return(await r.json()).attr||null;}
 async function sendAttr(did,attrs){const r=await fetch(API+'/app/control/'+did,{method:'POST',headers:{'Content-Type':'application/json','X-Gizwits-Application-Id':AID,'X-Gizwits-User-token':token},body:JSON.stringify({attrs})});return r.ok;}
 
 // ── Cycle principal ──────────────────────────────────────────────────────────
 // Au chargement, affiche l'historique sans connexion : les radiateurs sont deduits des releves
 function showOffline(){if(devices.length||!logEntries.length)return;const names=[...new Set(logEntries.slice(-50).flatMap(e=>Object.keys(e.data||{})))];if(!names.length)return;devices=names.map(n=>({did:null,name:n,offline:true}));buildFilterBar();rebuildHistory();}
-async function doRefresh(){
+async function doRefresh(retried){
   setStatus('<span class="spinner"></span>Connexion...','');
   try{
     if(!token){const ok=await auth();if(!ok)return;}
@@ -532,7 +532,7 @@ async function doRefresh(){
     if(!weatherData||history.length%3===0) fetchWeather();
     const iv=parseInt(document.getElementById('inp-interval').value);
     setStatus('Actualise '+fmtTime(now)+' - '+devices.length+' appareils'+(iv>0?' · dans '+(iv>=60?Math.round(iv/60)+'min':iv+'s'):''),'ok');
-  }catch(err){if(String(err).includes('401'))token=null;setStatus('Erreur:'+err.message,'error');}
+  }catch(err){if(String(err).includes('401')){token=null;if(!retried)return doRefresh(true);}setStatus('Erreur:'+esc(err.message),'error');}
 }
 
 // ── Cartes ───────────────────────────────────────────────────────────────────

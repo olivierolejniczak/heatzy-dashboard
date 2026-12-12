@@ -41,6 +41,48 @@ A single static HTML file (`index.html`) that calls the Heatzy (Gizwits) cloud A
 
 Download the repository and open `index.html` in a modern browser, then enter your Heatzy email and password in the toolbar. No build or install step.
 
+## History collector (Linux and Windows)
+
+The dashboard only records while it is open. For a continuous history, run `collector/heatzy_collector.py` on an always-on machine: every 5 minutes it appends one reading per radiator to `heatzy_history.csv`, keeps 365 days, and writes through a temporary file so a crash never leaves a half-written CSV. Load that file in the dashboard with **Importer historique**. Python 3.7+, no dependencies.
+
+Credentials are never passed on the command line: put them in a file (or in the `HEATZY_EMAIL` / `HEATZY_PASSWORD` environment variables).
+
+```
+HEATZY_EMAIL=you@example.com
+HEATZY_PASSWORD=your-password
+```
+
+**Linux (systemd)**
+
+```bash
+sudo useradd --system --no-create-home heatzy
+sudo install -d /opt/heatzy /etc/heatzy
+sudo install -m 755 collector/heatzy_collector.py /opt/heatzy/
+sudo install -m 644 collector/heatzy-collector.service /etc/systemd/system/
+sudo nano /etc/heatzy/credentials          # the two lines above
+sudo chown heatzy: /etc/heatzy/credentials && sudo chmod 600 /etc/heatzy/credentials
+sudo systemctl daemon-reload && sudo systemctl enable --now heatzy-collector
+journalctl -u heatzy-collector -f          # logs
+```
+
+The CSV is written to `/var/lib/heatzy/heatzy_history.csv`. To keep it elsewhere (e.g. on DietPi, where `/var/log` is in RAM), change `--csv` in the unit file.
+
+**Windows (Task Scheduler)**
+
+Install Python from python.org (it provides the `py` and `pyw` launchers), then in a command prompt:
+
+```bat
+mkdir "%APPDATA%\heatzy"
+copy collector\heatzy_collector.py "%APPDATA%\heatzy\"
+notepad "%APPDATA%\heatzy\credentials"
+schtasks /Create /TN "Heatzy collector" /SC ONLOGON /TR "pyw \"%APPDATA%\heatzy\heatzy_collector.py\""
+schtasks /Run /TN "Heatzy collector"
+```
+
+It starts at each logon and runs without a window. Everything stays in `%APPDATA%\heatzy`: the script reads `credentials` next to itself and writes `heatzy_history.csv` and `collector.log` there. Stop it with `schtasks /End /TN "Heatzy collector"`, remove it with `schtasks /Delete /TN "Heatzy collector" /F`. To watch it in a console first: `py "%APPDATA%\heatzy\heatzy_collector.py" --interval 1`.
+
+An existing CSV is kept: older readings are loaded and the file is rewritten with the current columns.
+
 ## PWA installation (Android)
 
 Service workers require HTTPS (or `localhost`), so serve the folder over HTTPS, then use Chrome menu → **Add to home screen**.
@@ -82,6 +124,9 @@ Bits are read **right-to-left** (LSB first = first 30-min slot chronologically).
 ├── manifest.json          # PWA manifest
 ├── sw.js                  # Service worker
 ├── icon.svg               # App icon
+├── collector/
+│   ├── heatzy_collector.py       # History collector (Linux, Windows)
+│   └── heatzy-collector.service  # systemd unit
 ├── LICENSE
 └── README.md
 ```
