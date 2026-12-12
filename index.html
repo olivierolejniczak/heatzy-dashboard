@@ -1042,7 +1042,8 @@ async function doReturnProg(did,name,btn){
 
 // ── Export CSV ────────────────────────────────────────────────────────────────
 function downloadLog(){if(!logEntries.length){setStatus('Aucun releve.','warn');return;}const dn=[...new Set(logEntries.flatMap(e=>Object.keys(e.data||{})))];const cols=['Horodatage'];dn.forEach(n=>CSV_FIELDS.forEach(f=>cols.push(n+'_'+f)));const c1=v=>v==null?'':(v/10).toFixed(1),s=v=>v??'';const rows=[cols.join(';')];logEntries.forEach(e=>{const row=[e.ts];dn.forEach(n=>{const a=e.data?.[n];if(a)row.push(c1(a.cur_temp),s(a.cur_humi),s(a.cur_mode),s(a.Heating_state),s(a.window_switch),c1(a.cft_temp),c1(a.eco_temp),s(a.timer_switch),s(a.derog_mode),s(a.derog_time));else CSV_FIELDS.forEach(()=>row.push(''));});rows.push(row.join(';'));});rows.push('#rooms;'+JSON.stringify({floors,props:roomProps}));const blob=new Blob(['\uFEFF'+rows.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='heatzy_history_'+fmtISO(new Date()).substring(0,10)+'.csv';a.click();URL.revokeObjectURL(url);}
-async function clearAll(){if(!confirm('Effacer tout?'))return;history=[];logEntries=[];await idbDel(IDB_KEY);try{localStorage.removeItem(LSL);}catch(e){}updateLogInfo();setStatus('Efface.','');}
+let cleared=false;
+async function clearAll(){if(!confirm('Effacer tout?'))return;cleared=true;history=[];logEntries=[];await idbDel(IDB_KEY);try{localStorage.removeItem(LSL);}catch(e){}updateLogInfo();setStatus('Efface.','');}
 
 // ── Timer + init ──────────────────────────────────────────────────────────────
 
@@ -1066,7 +1067,7 @@ function getFilteredHistory() {
 
 function startTimer(){clearInterval(timer);const v=parseInt(document.getElementById('inp-interval').value);if(v>0)timer=setInterval(doRefresh,v*1000);}
 document.getElementById('inp-interval').addEventListener('change',startTimer);
-loadCred();loadFallback().then(async()=>{try{const r=await fetch('heatzy_history.csv',{cache:'no-store'});if(r.ok){mergeLog(parseHistoryCsv(await r.text()),true);purge();rebuildHistory();updateLogInfo();}}catch(e){}showOffline();if(localStorage.getItem(LSR)==='1'&&document.getElementById('inp-email').value)doRefresh();});fetchWeather();applyTheme(localStorage.getItem(LST)||'system');document.getElementById('inp-email').focus();
+loadCred();loadFallback().then(async()=>{try{const r=await fetch('heatzy_history.csv',{cache:'no-store'});if(r.ok&&!cleared){mergeLog(parseHistoryCsv(await r.text()),true);purge();rebuildHistory();updateLogInfo();}}catch(e){}showOffline();if(localStorage.getItem(LSR)==='1'&&document.getElementById('inp-email').value)doRefresh();});fetchWeather();applyTheme(localStorage.getItem(LST)||'system');document.getElementById('inp-email').focus();
 // PWA — service worker registration
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});}
 </script>
