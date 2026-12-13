@@ -1,148 +1,152 @@
 # Heatzy Dashboard
 
-Self-hosted dashboard for [Heatzy Pilote Pro](https://heatzy.com/pilote-pro) smart radiator controllers. Real-time monitoring, scheduling, and control — all from a single HTML file.
+A self-hosted dashboard for [Heatzy Pilote Pro](https://heatzy.com/pilote-pro) smart radiator controllers. See every radiator at a glance, find out when and how much you heat, and change modes, setpoints and weekly schedules — from one static HTML page, plus an optional background collector that keeps a year of history.
 
 > **Unofficial project.** Not affiliated with, endorsed by or supported by Heatzy or Gizwits. "Heatzy" and "Pilote Pro" belong to their respective owners.
 >
 > **Works with Heatzy Pilote Pro only.** Other Heatzy products (Pilote, Pilote V1/V2, Glow, Flam, etc.) are not supported and have not been tested.
+>
+> The interface is in French. The screenshots below use made-up room names, a made-up account and a made-up location.
 
-![Dashboard screenshot](screenshot.png)
+![Dashboard](docs/dashboard.png)
 
-## Features
+## What you get
 
-- **Real-time monitoring** — Temperature, humidity, heating state, window detection for all radiators
-- **Outdoor weather** — Open-Meteo integration with indoor/outdoor delta (no API key needed)
-- **Schedule viewer/editor** — 48-slot (30-min) weekly grid, decoded per official Heatzy OpenAPI 3 spec
-- **Mode override** — One-click mode change (Comfort/Eco/Frost/Off) with return-to-schedule
-- **365-day history** — one CSV format (`heatzy_history.csv`, same columns as the collector): "Exporter historique" saves it, "Importer historique" merges it back (legacy JSON logs are still accepted)
-- **PWA files included** — Web manifest and service worker
-- **Per-radiator view** — Tap a card: temperature, humidity and heating periods over the selected period
-- **Heating heatmaps** — Weekday x hour, all radiators (each cell lists every radiator's share) or one
-- **Pie charts** — Heating time per radiator, time below the comfort setpoint, heating with an open window
-- **Analyses** — Room cooling rate (°C lost per hour)
-- **Room details** — Per radiator: floor, size (m), doors, windows and power, saved in the exported history and restored on import
-- **One period bar** — A single period selector drives heatmaps, pies, analyses and the room view
-- **Dark/light theme** — Follows the system setting, charts auto-adapt
-- **Data gap visualization** — Periods without collection shown as breaks, not fake lines
+- **Live cards** — one per radiator: temperature, humidity, setpoint, heating state, current mode, window detection, and the gap with the outdoor temperature (weather from [Open-Meteo](https://open-meteo.com/), no API key).
+- **Control** — change the mode (Comfort / Eco / Frost / Off, with return to the schedule), the Comfort and Eco setpoints, and edit the 48-slot weekly schedule.
+- **History** — up to 365 days, kept in one CSV file (`heatzy_history.csv`). The dashboard exports and imports it; the collector writes it for you.
+- **Heatmaps** — heating by weekday and hour, for all radiators together (each cell lists every radiator's share) or for one.
+- **Pie charts and analyses** — heating time per radiator, time spent below the Comfort setpoint, and how fast each room loses heat (°C per hour while the heating is off).
+- **Per-radiator view** — tap a card for temperature, humidity and heating periods over the period you pick, plus room details (floor, size, doors, windows, power) that are saved in the exported history.
+- **One period bar** — 1 h to 1 year, driving every graph at once.
+- **Works on a phone** — collapsible account panel, large tap targets, light/dark theme that follows the system.
 
-## Packages
+| Heating patterns | Weekly schedule |
+|---|---|
+| ![Heatmaps and pie charts](docs/analysis.png) | ![Schedule editor](docs/planning.png) |
 
-`packaging/build.sh` builds `dist/heatzy-linux.tar.gz` (systemd: collector + web on port 8088, `install.sh`), `dist/heatzy-windows.zip` (scheduled tasks, `install.ps1`, needs Python 3.7+) and the Docker image `heatzy-dashboard` (`packaging/docker/docker-compose.yml`, set `HEATZY_EMAIL` / `HEATZY_PASSWORD`). Tested: Docker, and Linux in a Debian 12 VM. **Windows is untested.** The web server (`collector/heatzy_serve.py`) has no authentication: use it on a trusted LAN only.
+![On a phone](docs/mobile.png)
 
-## How it works
+## Install
 
-A single static HTML file (`index.html`) that calls the Heatzy (Gizwits) cloud API directly from the browser. No server, no database, no dependencies beyond a modern browser.
+Pick what fits; they all serve the same page.
 
-```
-┌──────────────────┐     ┌─────────────────┐     ┌──────────────┐
-│ Heatzy Pilote Pro│◄───►│  Gizwits Cloud  │◄───►│  Dashboard   │
-│   (radiators)    │     │  euapi.gizwits  │     │  (browser)   │
-└──────────────────┘     └─────────────────┘     └──────────────┘
-                                                        │
-                                                 ┌──────┴───────┐
-                                                 │  Open-Meteo  │
-                                                 │  (weather)   │
-                                                 └──────────────┘
-```
+| I want… | Do this |
+|---|---|
+| Just try it | Open `index.html` in a browser, enter your Heatzy email and password. No install, no history beyond what the page records while open. |
+| History + a page on my LAN, on a Linux box (Raspberry Pi, DietPi, a VM…) | [Linux install](#linux) |
+| The same on Windows | [Windows install](#windows) |
+| The same in Docker | [Docker](#docker) |
+| The page as an app on my Android phone | [Android](#android) |
 
-## Quick start
+The collector asks the Heatzy cloud for every radiator every 5 minutes (configurable, 1–60), appends one row per reading to the CSV and keeps 365 days. It needs Python 3.7+ and nothing else.
 
-Download the repository and open `index.html` in a modern browser, then enter your Heatzy email and password in the toolbar. No build or install step.
+### Linux
 
-## History collector (Linux and Windows)
-
-The dashboard only records while it is open. For a continuous history, run `collector/heatzy_collector.py` on an always-on machine: every 5 minutes it appends one reading per radiator to `heatzy_history.csv`, keeps 365 days, and writes through a temporary file so a crash never leaves a half-written CSV. Load that file in the dashboard with **Importer historique**. Python 3.7+, no dependencies.
-
-Credentials are never passed on the command line: put them in a file (or in the `HEATZY_EMAIL` / `HEATZY_PASSWORD` environment variables).
-
-```
-HEATZY_EMAIL=you@example.com
-HEATZY_PASSWORD=your-password
-```
-
-**Linux (systemd)**
+Build the packages with `sh packaging/build.sh` (it writes `dist/heatzy-linux.tar.gz` and `dist/heatzy-windows.zip`; its last step builds the Docker image and needs Docker). Copy and extract `heatzy-linux.tar.gz` on the machine, then as root:
 
 ```bash
-sudo useradd --system --no-create-home heatzy
-sudo install -d /opt/heatzy /etc/heatzy
-sudo install -m 755 collector/heatzy_collector.py /opt/heatzy/
-sudo install -m 644 collector/heatzy-collector.service /etc/systemd/system/
-sudo nano /etc/heatzy/credentials          # the two lines above
-sudo chown heatzy: /etc/heatzy/credentials && sudo chmod 600 /etc/heatzy/credentials
-sudo systemctl daemon-reload && sudo systemctl enable --now heatzy-collector
-journalctl -u heatzy-collector -f          # logs
+HEATZY_EMAIL=you@example.com HEATZY_PASSWORD='your password' ./install.sh
 ```
 
-The CSV is written to `/var/lib/heatzy/heatzy_history.csv`. To keep it elsewhere (e.g. on DietPi, where `/var/log` is in RAM), change `--csv` in the unit file.
+That creates a `heatzy` system user, installs the collector and a small web server as two systemd services (`heatzy-collector`, `heatzy-web`), stores the credentials in `/etc/heatzy/credentials` (mode 600) and prints the address of the dashboard (`http://<host>:8088/`). The CSV lives in `/var/lib/heatzy/` — on DietPi, where `/var/log` is in RAM, point `--csv` in the unit file somewhere persistent. Logs: `journalctl -u heatzy-collector -f`.
 
-**Windows (Task Scheduler)**
+### Windows
 
-Install Python from python.org (it provides the `py` and `pyw` launchers), then in a command prompt:
+Needs Python 3.7+ from python.org (it provides the `py`/`pyw` launchers). In PowerShell, from the extracted `heatzy-windows.zip` (built by `packaging/build.sh`):
 
-```bat
-mkdir "%APPDATA%\heatzy"
-copy collector\heatzy_collector.py "%APPDATA%\heatzy\"
-notepad "%APPDATA%\heatzy\credentials"
-schtasks /Create /TN "Heatzy collector" /SC ONLOGON /TR "pyw \"%APPDATA%\heatzy\heatzy_collector.py\""
-schtasks /Run /TN "Heatzy collector"
+```powershell
+.\install.ps1 -Email you@example.com -Password 'your password'
 ```
 
-It starts at each logon and runs without a window. Everything stays in `%APPDATA%\heatzy`: the script reads `credentials` next to itself and writes `heatzy_history.csv` and `collector.log` there. Stop it with `schtasks /End /TN "Heatzy collector"`, remove it with `schtasks /Delete /TN "Heatzy collector" /F`. To watch it in a console first: `py "%APPDATA%\heatzy\heatzy_collector.py" --interval 1`.
+Two scheduled tasks start at each logon, without a window: the collector and the web server on port 8088. Everything stays in `%APPDATA%\heatzy`. Allow Python through the firewall if you want other devices to reach it. **This script is untested on Windows** — try it and report back.
 
-An existing CSV is kept: older readings are loaded and the file is rewritten with the current columns.
+### Docker
 
-## PWA installation (Android)
+```bash
+HEATZY_EMAIL=you@example.com HEATZY_PASSWORD='your password' \
+  docker compose -f packaging/docker/docker-compose.yml up -d
+```
 
-Service workers require HTTPS (or `localhost`), so serve the folder over HTTPS, then use Chrome menu → **Add to home screen**.
+Dashboard on port 8088, history in the `heatzy-data` volume. `HEATZY_INTERVAL` sets the collection interval in minutes.
 
-The manifest references `icon-192.png` and `icon-512.png`, which are not included. To create them:
+### Android
+
+A tiny WebView app that shows the dashboard served by your collector host. It has no collector of its own: the history stays on the host, so the phone must reach it (same Wi-Fi, or a VPN such as Tailscale).
+
+```bash
+sh android/build.sh      # needs a JDK and the Android SDK (platform android-34, build-tools 34.0.0) in ~/android-sdk, or set ANDROID_HOME
+```
+
+The APK is `android/build/heatzy-dashboard.apk`, signed with a throwaway key (fine for sideloading). On first launch it asks for the collector address (`192.168.1.10:8088`); if the page cannot be reached the dialog comes back, and a long press on the page title opens it at any time. Set `URL=http://host:8088/` when building to bake in a default. Export/import buttons are hidden in the app (no file picker in the WebView). Tested on an Android 14 emulator and on a real phone.
+
+### Home screen / PWA
+
+Serve the folder over HTTPS (service workers require it, `localhost` excepted) and use the browser's **Add to home screen**. The manifest references `icon-192.png` and `icon-512.png`, which are not included:
 
 ```bash
 magick icon.svg -resize 192x192 icon-192.png
 magick icon.svg -resize 512x512 icon-512.png
 ```
 
-## API reference
+## How it works
 
-Based on the [official Heatzy OpenAPI 3 documentation](https://heatzy.com/blog/heatzy-openapi-3):
+```
+┌───────────────────┐    ┌─────────────────┐    ┌──────────────────────┐
+│ Heatzy Pilote Pro │◄──►│  Gizwits cloud  │◄──►│ Browser (index.html) │──► Open-Meteo
+│    (radiators)    │    │ euapi.gizwits   │    └──────────▲───────────┘
+└───────────────────┘    └────────▲────────┘               │ page + CSV
+                                  │ every 5 min    ┌───────┴────────┐
+                                  └────────────────┤ collector + web│
+                                                   │ (heatzy_*.py)  │
+                                                   └────────────────┘
+```
 
-- **Endpoint**: `https://euapi.gizwits.com`
-- **App ID**: `c70a66ff039d41b4a220e198b0fcc8b3`
-- **Schedule encoding**: Each `pX_dataY` register = 2h = 4×30min slots, 2 bits each. `00`=Comfort, `01`=Eco, `10`=Frost, `11`=Off. Bits in **reverse chronological** order (LSB = first slot).
+- `index.html` is a single static file. It talks to the Heatzy cloud (Gizwits) straight from the browser for live data and commands, and loads Chart.js from a CDN.
+- On start it fetches `heatzy_history.csv` from the same server if there is one, so the history is there before you log in. Without a collector, use **Importer historique** / **Exporter historique**.
+- The collector and `collector/heatzy_serve.py` (a small static server that always serves the latest CSV) are plain Python, standard library only.
 
-Weather data from [Open-Meteo](https://open-meteo.com/) — free, no API key, CORS enabled.
+## Privacy and safety
 
-## Schedule decoding
+- Your Heatzy password goes to the Gizwits cloud only. The collector reads it from a file or the environment, never from the command line.
+- Ticking **Memoriser** stores your email **and password in clear text in the browser's local storage**. Don't on a shared computer.
+- **The web server has no authentication.** Anyone who can reach port 8088 sees your CSV (room names, temperatures, heating habits) and the page. Keep it on a trusted LAN or behind a VPN; do not expose it to the internet.
+- The dashboard can change modes, setpoints and schedules on your real radiators.
+- The weather bar looks up your location by name through Open-Meteo and stores the result in the browser only.
 
-The schedule bit mapping was reverse-engineered and confirmed against the official documentation:
+## API notes
 
-| Bits | Mode | Full register example |
-|------|------|-----------------------|
-| `00` | Comfort | `0` (00000000) = Comfort ×4 |
-| `01` | Eco | `85` (01010101) = Eco ×4 |
-| `10` | Frost | `170` (10101010) = Frost ×4 |
-| `11` | Off | `255` (11111111) = Off ×4 |
+Based on the [official Heatzy OpenAPI 3 documentation](https://heatzy.com/blog/heatzy-openapi-3): endpoint `https://euapi.gizwits.com`, application id `c70a66ff039d41b4a220e198b0fcc8b3`.
 
-Bits are read **right-to-left** (LSB first = first 30-min slot chronologically).
+Schedule encoding: each `pX_dataY` register covers 2 hours = 4 × 30-minute slots, 2 bits per slot — `00` Comfort, `01` Eco, `10` Frost, `11` Off — read from the least significant bits, i.e. in **reverse chronological** order.
+
+| Register | Meaning |
+|----------|---------|
+| `0` (`00000000`) | Comfort × 4 |
+| `85` (`01010101`) | Eco × 4 |
+| `170` (`10101010`) | Frost × 4 |
+| `255` (`11111111`) | Off × 4 |
 
 ## Project structure
 
 ```
-├── index.html             # The dashboard
-├── manifest.json          # PWA manifest
-├── sw.js                  # Service worker
-├── icon.svg               # App icon
+├── index.html               # the dashboard
+├── sw.js, manifest.json, icon.svg   # PWA files
 ├── collector/
-│   ├── heatzy_collector.py       # History collector (Linux, Windows)
-│   └── heatzy-collector.service  # systemd unit
-├── LICENSE
-└── README.md
+│   ├── heatzy_collector.py  # history collector (Linux, Windows, Docker)
+│   ├── heatzy_serve.py      # tiny web server: page + latest CSV
+│   └── heatzy-collector.service
+├── packaging/               # build.sh, linux/install.sh, windows/install.ps1, docker/
+├── android/                 # WebView app + Gradle-free build.sh
+├── docs/                    # README screenshots
+└── LICENSE
 ```
 
 ## Requirements
 
-- **Dashboard**: a modern browser (Chrome, Edge, Firefox). Chart.js loaded from CDN.
-- **Heatzy account**: email + password (same as the Heatzy mobile app)
+- A Heatzy account (the email and password of the Heatzy mobile app) and a Pilote Pro.
+- A modern browser (Chrome, Edge, Firefox, Safari).
+- For the collector: Python 3.7+. For Android: JDK + Android SDK to build.
 
 ## Acknowledgments
 
