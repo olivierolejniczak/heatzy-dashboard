@@ -147,8 +147,6 @@ tbody tr:last-child td{border-bottom:none}
 .tw-btn{font-size:12px;padding:4px 12px;border:.5px solid var(--border);border-radius:14px;background:var(--bg);color:var(--muted);cursor:pointer;transition:all .15s;white-space:nowrap}
 .tw-btn:hover{border-color:var(--accent);color:var(--text)}
 .tw-btn.active{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:500}
-.theme-btn{font-size:12px;padding:4px 10px;border:.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--muted);cursor:pointer;white-space:nowrap;transition:all .15s}
-.theme-btn:hover{border-color:var(--accent);color:var(--text)}
 .card[data-name]{cursor:pointer}
 .room{position:fixed;inset:0;z-index:50;background:var(--bg);overflow-y:auto;padding:14px;display:none}
 .room.open{display:block}
@@ -184,7 +182,7 @@ body{padding:12px}
 summary{display:block;list-style:none;cursor:pointer;min-height:44px;line-height:44px;padding:0 16px;margin-bottom:12px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius);font-weight:500}
 details[open]>summary{margin-bottom:4px}
 .toolbar input[type=email],.toolbar input[type=password]{width:100%;min-height:44px}
-.toolbar select,.btn,.btn-sm,.tw-btn,.theme-btn,.filter-chip,.filter-all,.card-plan-btn{min-height:44px;display:inline-flex;align-items:center}
+.toolbar select,.btn,.btn-sm,.tw-btn,.filter-chip,.filter-all,.card-plan-btn{min-height:44px;display:inline-flex;align-items:center}
 .card-plan-btn{padding:2px 12px;font-size:12px}
 .mode-icon{width:36px;height:36px}.mode-icon svg{width:18px;height:18px}
 .hm i{height:24px}
@@ -219,8 +217,6 @@ details[open]>summary{margin-bottom:4px}
   <button class="btn" onclick="openFilePicker()">Importer historique</button>
   <input type="file" id="inp-import" accept=".csv,.json" hidden onchange="importFile(this)">
   <button class="btn btn-danger" onclick="clearAll()">Effacer</button>
-  <div class="sep"></div>
-  <button class="theme-btn" id="btn-theme" onclick="cycleTheme()">Systeme</button>
 </div>
 </details>
 <div class="log-bar">
@@ -308,41 +304,12 @@ details[open]>summary{margin-bottom:4px}
   </div>
 </div>
 <script>
-// ── Theme (dark/light/system) ───────────────────────────────────────────────
-const LST='heatzy_theme';
-const THEME_LABELS={system:'Systeme',light:'Clair',dark:'Sombre'};
-const THEME_ICONS={system:'◐',light:'☀',dark:'☽'};
-
+// ── Theme: always follows the system setting ────────────────────────────────
 function isDark(){return document.documentElement.classList.contains('dark');}
-
-function applyTheme(mode){
-  const el=document.documentElement;
-  if(mode==='dark'){el.classList.add('dark');}
-  else if(mode==='light'){el.classList.remove('dark');}
-  else{el.classList.toggle('dark',matchMedia('(prefers-color-scheme:dark)').matches);}
-  const btn=document.getElementById('btn-theme');
-  if(btn)btn.textContent=THEME_ICONS[mode]+' '+THEME_LABELS[mode];
-  // Reconstruire les graphes si deja initialises (couleurs de grille)
-  if(devices.length)applyFilter();
-}
-
-function cycleTheme(){
-  const order=['system','light','dark'];
-  const cur=localStorage.getItem(LST)||'system';
-  const next=order[(order.indexOf(cur)+1)%order.length];
-  localStorage.setItem(LST,next);
-  applyTheme(next);
-}
-
-// Appliquer immediatement pour eviter le flash
 (function(){
-  const m=localStorage.getItem(LST)||'system';
-  if(m==='dark')document.documentElement.classList.add('dark');
-  else if(m==='system'&&matchMedia('(prefers-color-scheme:dark)').matches)document.documentElement.classList.add('dark');
-  // Ecouter les changements systeme en mode 'system'
-  matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{
-    if((localStorage.getItem(LST)||'system')==='system')applyTheme('system');
-  });
+  const mq=matchMedia('(prefers-color-scheme:dark)');
+  document.documentElement.classList.toggle('dark',mq.matches);
+  mq.addEventListener('change',()=>{document.documentElement.classList.toggle('dark',mq.matches);if(devices.length)applyFilter();});
 })();
 
 const API='https://euapi.gizwits.com',AID='c70a66ff039d41b4a220e198b0fcc8b3';
@@ -1085,7 +1052,7 @@ function getFilteredHistory() {
 
 function startTimer(){clearInterval(timer);const v=parseInt(document.getElementById('inp-interval').value);if(v>0)timer=setInterval(doRefresh,v*1000);}
 document.getElementById('inp-interval').addEventListener('change',startTimer);
-loadCred();loadFallback().then(async()=>{try{const r=await fetch('heatzy_history.csv',{cache:'no-store'});if(r.ok&&!cleared){mergeLog(parseHistoryCsv(await r.text()),true);purge();rebuildHistory();updateLogInfo();}}catch(e){}showOffline();if(localStorage.getItem(LSR)==='1'&&document.getElementById('inp-email').value)doRefresh();});fetchWeather();applyTheme(localStorage.getItem(LST)||'system');document.getElementById('inp-email').focus();
+loadCred();loadFallback().then(async()=>{try{const r=await fetch('heatzy_history.csv',{cache:'no-store'});if(r.ok&&!cleared){mergeLog(parseHistoryCsv(await r.text()),true);purge();rebuildHistory();updateLogInfo();}}catch(e){}showOffline();if(localStorage.getItem(LSR)==='1'&&document.getElementById('inp-email').value)doRefresh();});fetchWeather();document.getElementById('inp-email').focus();
 // PWA — service worker registration
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});}
 </script>
