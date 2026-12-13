@@ -178,10 +178,24 @@ tbody tr:last-child td{border-bottom:none}
 .rank{display:grid;grid-template-columns:minmax(70px,max-content) 1fr 44px;gap:6px 8px;align-items:center;margin-top:10px;font-size:12px}
 .rank .track{height:10px}.rank .bar{height:10px;border-radius:0 4px 4px 0;background:#D85A30}
 .rank .val{text-align:right}
+summary{display:none}
+@media (max-width:600px){
+body{padding:12px}
+summary{display:block;list-style:none;cursor:pointer;min-height:44px;line-height:44px;padding:0 16px;margin-bottom:12px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius);font-weight:500}
+details[open]>summary{margin-bottom:4px}
+.toolbar input[type=email],.toolbar input[type=password]{width:100%;min-height:44px}
+.toolbar select,.btn,.btn-sm,.tw-btn,.theme-btn,.filter-chip,.filter-all,.card-plan-btn{min-height:44px;display:inline-flex;align-items:center}
+.card-plan-btn{padding:2px 12px;font-size:12px}
+.mode-icon{width:36px;height:36px}.mode-icon svg{width:18px;height:18px}
+.hm i{height:24px}
+.chart-wrap{padding:12px}
+.log-bar .log-info{min-width:0;flex:1 0 100%}
+}
 </style>
 </head>
 <body>
 <h1>Heatzy Dashboard</h1>
+<details id="acct" open><summary>Compte et options</summary>
 <div class="toolbar">
   <label>Email</label><input type="email" id="inp-email" placeholder="compte@example.fr" autocomplete="username"/>
   <label>Mot de passe</label><input type="password" id="inp-pass" placeholder="••••••••" autocomplete="current-password"/>
@@ -200,6 +214,7 @@ tbody tr:last-child td{border-bottom:none}
   <div class="sep"></div>
   <button class="theme-btn" id="btn-theme" onclick="cycleTheme()">Systeme</button>
 </div>
+</details>
 <div class="log-bar">
   <div class="log-info" id="log-info">Aucun fichier log charge.</div>
   <button class="btn btn-sm" onclick="downloadLog()">Exporter historique</button>
@@ -1066,5 +1081,6 @@ loadCred();loadFallback().then(async()=>{try{const r=await fetch('heatzy_history
 // PWA — service worker registration
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});}
 </script>
+<script>if(matchMedia('(max-width:600px)').matches)document.getElementById('acct').open=false</script>
 </body>
 </html>
