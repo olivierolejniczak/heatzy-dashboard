@@ -44,11 +44,11 @@ h1{font-size:18px;font-weight:500;margin-bottom:20px}
 .dark .wx-delta-cold{background:#042c53;color:#85b7eb}.dark .wx-delta-warm{background:#412402;color:#fac775}
 #status{font-size:12px;color:var(--muted);margin-bottom:8px;min-height:18px;display:flex;align-items:center;gap:6px}
 #status.ok{color:var(--success)}#status.error{color:var(--danger)}#status.warn{color:var(--warn)}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:10px;margin-bottom:24px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-bottom:24px}
 .card{background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius);padding:14px 15px}
 .floor-head{grid-column:1/-1;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:6px 0 -2px}
 .card-header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px}
-.card-name{flex:0 0 100%;font-size:28px;font-weight:500;line-height:1;text-transform:uppercase;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card-name{flex:0 1 auto;min-width:0;max-width:100%;font-size:28px;font-weight:500;line-height:1;text-transform:uppercase;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .card-actions{display:flex;align-items:center;gap:5px;position:relative;flex:0 0 100%}
 .card-plan-btn{font-size:10px;color:var(--accent);cursor:pointer;padding:2px 5px;border-radius:4px;border:.5px solid var(--accent);background:transparent;transition:background .15s}
 .card-plan-btn:hover{background:var(--accent);color:#fff}
@@ -56,7 +56,7 @@ h1{font-size:18px;font-weight:500;margin-bottom:20px}
 .mode-icon svg{width:14px;height:14px}
 .mode-icon.cft{background:#FAEEDA}.mode-icon.eco,.mode-icon.fro{background:#E6F1FB}
 .dark .mode-icon.cft{background:#412402}.dark .mode-icon.eco,.dark .mode-icon.fro{background:#042c53}
-.card-temp{font-size:28px;font-weight:500;line-height:1;margin-bottom:4px}
+.card-temp{font-size:28px;font-weight:500;line-height:1;flex:0 0 auto;margin-left:auto}
 .card-sub{font-size:12px;color:var(--muted);margin-bottom:2px}
 .card-indicators{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
 .card-stat{font-size:11px;font-style:italic;opacity:.75}
@@ -186,6 +186,7 @@ details[open]>summary{margin-bottom:4px}
 .card-plan-btn{padding:2px 12px;font-size:12px}
 .mode-icon{width:36px;height:36px}.mode-icon svg{width:18px;height:18px}
 .hm i{height:24px}
+.cards{grid-template-columns:1fr}
 .chart-wrap{padding:12px}
 .log-bar .log-info{min-width:0;flex:1 0 100%}
 .wx-bar{margin-left:0;flex:1 0 100%;flex-wrap:wrap;gap:6px 10px}
@@ -602,7 +603,7 @@ function renderCards(snap){
       statHtml=`<div class="card-sub card-stat">Chauffe ${pct}%${winPct>0?' · Fen. '+winPct+'%':''}</div>`;
     }
     w.innerHTML+=`<div class="card" data-name="${esc(d.name)}" data-did="${d.did}" onclick="if(!event.target.closest('button,.mode-popup'))openRoom(this.dataset.name)">
-      <div class="card-header"><span class="card-name">${esc(d.name)}</span>
+      <div class="card-header"><span class="card-name">${esc(d.name)}</span><span class="card-temp">${(a.cur_temp/10).toFixed(1)}C</span>
         <div class="card-actions">
           <button class="card-plan-btn" onclick="openModal('${d.did}',this.closest('.card').dataset.name)">Planning</button>
           <button class="card-plan-btn" onclick="toggleModePopup(event,'pop-${d.did}')">Mode</button>
@@ -617,7 +618,6 @@ function renderCards(snap){
           <span class="mode-icon ${ic.cls}">${ic.svg}</span>
         </div>
       </div>
-      <div class="card-temp">${(a.cur_temp/10).toFixed(1)}C</div>
       <div class="card-sub">${a.cur_humi}% HR</div>
       <div class="card-sub">Consigne ${csg}C${weatherData?' · \u0394'+(a.cur_temp/10-weatherData.temperature_2m).toFixed(1)+'°C ext':''}</div>
       ${statHtml}
