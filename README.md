@@ -22,7 +22,7 @@ Self-hosted dashboard for [Heatzy Pilote Pro](https://heatzy.com/pilote-pro) sma
 - **Analyses** — Room cooling rate (°C lost per hour)
 - **Room details** — Per radiator: floor, size (m), doors, windows and power, saved in the exported history and restored on import
 - **One period bar** — A single period selector drives heatmaps, pies, analyses and the room view
-- **Dark/Light/System theme** — Persisted toggle, charts auto-adapt
+- **Dark/light theme** — Follows the system setting, charts auto-adapt
 - **Data gap visualization** — Periods without collection shown as breaks, not fake lines
 
 ## How it works
