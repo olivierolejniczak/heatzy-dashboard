@@ -22,8 +22,12 @@ Self-hosted dashboard for [Heatzy Pilote Pro](https://heatzy.com/pilote-pro) sma
 - **Analyses** — Room cooling rate (°C lost per hour)
 - **Room details** — Per radiator: floor, size (m), doors, windows and power, saved in the exported history and restored on import
 - **One period bar** — A single period selector drives heatmaps, pies, analyses and the room view
-- **Dark/Light/System theme** — Persisted toggle, charts auto-adapt
+- **Dark/light theme** — Follows the system setting, charts auto-adapt
 - **Data gap visualization** — Periods without collection shown as breaks, not fake lines
+
+## Packages
+
+`packaging/build.sh` builds `dist/heatzy-linux.tar.gz` (systemd: collector + web on port 8088, `install.sh`), `dist/heatzy-windows.zip` (scheduled tasks, `install.ps1`, needs Python 3.7+) and the Docker image `heatzy-dashboard` (`packaging/docker/docker-compose.yml`, set `HEATZY_EMAIL` / `HEATZY_PASSWORD`). Tested: Docker, and Linux in a Debian 12 VM. **Windows is untested.** The web server (`collector/heatzy_serve.py`) has no authentication: use it on a trusted LAN only.
 
 ## How it works
 
