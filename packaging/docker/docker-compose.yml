@@ -1,0 +1,10 @@
+services:
+  heatzy:
+    build: {context: ../.., dockerfile: packaging/docker/Dockerfile}
+    environment:
+      HEATZY_EMAIL: ${HEATZY_EMAIL:?}
+      HEATZY_PASSWORD: ${HEATZY_PASSWORD:?}
+    ports: ["8088:8088"]
+    volumes: ["heatzy-data:/data"]
+    restart: unless-stopped
+volumes: {heatzy-data: {}}
