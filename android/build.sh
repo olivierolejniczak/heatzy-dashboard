@@ -1,11 +1,11 @@
 #!/bin/sh
 # Build the viewer APK without Gradle.
 # Needs: JDK, Android SDK (platforms;android-34, build-tools;34.0.0).
-# Usage: URL=http://<collector-host>:8088/ ./build.sh   (URL is baked into the APK, never committed)
+# Usage: [URL=http://<collector-host>:8088/] ./build.sh   (optional default address baked into the APK, never committed;
+#        without it the app asks for the address on first run; long-press the page title to change it later)
 # Optional: ANDROID_HOME, KEYSTORE/KEYPASS (default: throwaway ~/.android/heatzy-debug.keystore)
 set -eu
 cd "$(dirname "$0")"
-: "${URL:?set URL to the collector web address}"
 SDK=${ANDROID_HOME:-$HOME/android-sdk}
 BT=$SDK/build-tools/34.0.0
 JAR=$SDK/platforms/android-34/android.jar
@@ -17,8 +17,8 @@ if [ ! -f "$KEYSTORE" ]; then
     -dname "CN=heatzy" -keyalg RSA -keysize 2048 -validity 10000 >/dev/null
 fi
 rm -rf build && mkdir -p build/assets build/classes
-echo "$URL" > build/assets/url.txt
-javac -nowarn -source 8 -target 8 -bootclasspath "$JAR" -d build/classes src/io/heatzy/dashboard/*.java 2>/dev/null
+echo "${URL:-}" > build/assets/url.txt
+javac -nowarn -source 8 -target 8 -bootclasspath "$JAR" -d build/classes src/io/heatzy/dashboard/*.java
 "$BT/d8" --min-api 26 --lib "$JAR" --output build $(find build/classes -name '*.class')
 "$BT/aapt" package -f -M AndroidManifest.xml -S res -A build/assets -I "$JAR" -F build/unsigned.apk
 (cd build && "$BT/aapt" add unsigned.apk classes.dex >/dev/null)
