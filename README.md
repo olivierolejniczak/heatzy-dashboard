@@ -78,7 +78,7 @@ A tiny WebView app that shows the dashboard served by your collector host. It ha
 sh android/build.sh      # needs a JDK and the Android SDK (platform android-34, build-tools 34.0.0) in ~/android-sdk, or set ANDROID_HOME
 ```
 
-The APK is `android/build/heatzy-dashboard.apk`, signed with a throwaway key (fine for sideloading). On first launch it asks for the collector address (`192.168.1.10:8088`); if the page cannot be reached the dialog comes back, and a long press on the page title opens it at any time. Set `URL=http://host:8088/` when building to bake in a default. Export/import buttons are hidden in the app (no file picker in the WebView). Tested on an Android 14 emulator.
+The APK is `android/build/heatzy-dashboard.apk`, signed with a throwaway key (fine for sideloading). On first launch it asks for the collector address (`192.168.1.10:8088`); if the page cannot be reached the dialog comes back, and a long press on the page title opens it at any time. Set `URL=http://host:8088/` when building to bake in a default. Export/import buttons are hidden in the app (no file picker in the WebView). Tested on an Android 14 emulator and on a real phone.
 
 ### Home screen / PWA
 
