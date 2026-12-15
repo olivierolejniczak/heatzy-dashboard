@@ -261,7 +261,7 @@ details[open]>summary{margin-bottom:4px}
 <div class="section-title">Analyses</div>
 <div class="chart-wrap">
   <div class="chart-title">Refroidissement par piece (&deg;C perdus par heure)</div>
-  <div class="chart-subtitle">Mediane des arrets d'au moins 1 h, fenetre fermee. Plus la barre est longue, plus la piece perd vite</div>
+  <div class="chart-subtitle">Mediane des arrets d'au moins 1 h. Plus la barre est longue, plus la piece perd vite</div>
   <div class="rank" id="ana-cool"></div>
 </div>
 <div class="modal-backdrop" id="modal-backdrop" onclick="closeModal(event)">
@@ -559,7 +559,7 @@ function renderCards(snap){
   sorted.forEach(d=>{
     const a=snap[d.name];if(!a)return;
     if(multi&&floorOf(d.name)!==lastFloor){lastFloor=floorOf(d.name);w.innerHTML+=`<div class="floor-head">${floorName(lastFloor)}</div>`;}
-    const heating=a.Heating_state===1,winOpen=a.window_switch===1;
+    const heating=a.Heating_state===1,winDetect=a.window_switch===1;
     const ic=getModeIcon(a.cur_mode);
     // Consigne selon mode : Confort→cft_temp, Eco→eco_temp, Hors-gel→7°C fixe, Arret→--
     const csg=a.cur_mode==='cft'?(a.cft_temp/10).toFixed(0)
@@ -591,16 +591,14 @@ function renderCards(snap){
         ind+=`<span class="pill pill-heat"><svg width="10" height="10" viewBox="0 0 24 24" fill="#D85A30"><path d="M12 2C8 7 6 10 6 13a6 6 0 0 0 12 0c0-3-2-6-4-8-1 3-2 4-2 4z"/></svg>Chauffe</span>`;
       }
     }
-    if(winOpen)ind+=`<span class="pill pill-win"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#BA7517" stroke-width="2.5" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/><line x1="3" y1="12" x2="21" y2="12"/></svg>Fenetre</span>`;
+    if(winDetect)ind+=`<span class="pill pill-win"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#BA7517" stroke-width="2.5" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/><line x1="3" y1="12" x2="21" y2="12"/></svg>Detection fenetre</span>`;
     // Statistique chauffe sur la periode affichee
     let statHtml='';
     if(filtered.length>=2){
       const pts=filtered.filter(h=>h.data[d.name]!=null);
       const onPts=pts.filter(h=>h.data[d.name].Heating_state===1).length;
       const pct=pts.length>0?Math.round(100*onPts/pts.length):0;
-      const winPts=pts.filter(h=>h.data[d.name].window_switch===1).length;
-      const winPct=pts.length>0?Math.round(100*winPts/pts.length):0;
-      statHtml=`<div class="card-sub card-stat">Chauffe ${pct}%${winPct>0?' · Fen. '+winPct+'%':''}</div>`;
+      statHtml=`<div class="card-sub card-stat">Chauffe ${pct}%</div>`;
     }
     w.innerHTML+=`<div class="card" data-name="${esc(d.name)}" data-did="${d.did}" onclick="if(!event.target.closest('button,.mode-popup'))openRoom(this.dataset.name)">
       <div class="card-header"><span class="card-name">${esc(d.name)}</span><span class="card-temp">${(a.cur_temp/10).toFixed(1)}C</span>
@@ -807,7 +805,7 @@ function coolingRuns(s,out){
     start=end=null;
   };
   s.forEach(p=>{
-    if(p.a.Heating_state!==0||p.a.window_switch===1||p.a.cur_temp==null){close();return;}
+    if(p.a.Heating_state!==0||p.a.cur_temp==null){close();return;}
     if(!start)start=p;end=p;
     if(!p.linked)close();
   });
