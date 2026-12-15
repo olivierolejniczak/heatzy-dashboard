@@ -591,7 +591,7 @@ function renderCards(snap){
         ind+=`<span class="pill pill-heat"><svg width="10" height="10" viewBox="0 0 24 24" fill="#D85A30"><path d="M12 2C8 7 6 10 6 13a6 6 0 0 0 12 0c0-3-2-6-4-8-1 3-2 4-2 4z"/></svg>Chauffe</span>`;
       }
     }
-    if(winDetect)ind+=`<span class="pill pill-win"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#BA7517" stroke-width="2.5" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/><line x1="3" y1="12" x2="21" y2="12"/></svg>Detection fenetre</span>`;
+    if(winDetect)ind+=`<span class="pill pill-win" title="Detection fenetre ouverte activee"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#BA7517" stroke-width="2.5" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/><line x1="3" y1="12" x2="21" y2="12"/></svg></span>`;
     // Statistique chauffe sur la periode affichee
     let statHtml='';
     if(filtered.length>=2){
@@ -642,10 +642,12 @@ function setpointOf(n,k){const key=n+'|'+k,p=pendingSet[key],a=lastSnapshot[n];i
 function renderSetpoints(){
   const a=lastSnapshot[roomName],off=!token||!a?' disabled':'';
   const row=(k,label)=>{const v=setpointOf(roomName,k),wait=pendingSet[roomName+'|'+k]?' <small title="Envoyee, en attente de confirmation du radiateur">⏳</small>':'';return `<div><span>${label}</span><button class="btn btn-sm" onclick="stepSetpoint('${k}',-5)"${off}>&minus;</button><b>${v!=null?(v/10).toFixed(1)+' °C':'--'}${wait}</b><button class="btn btn-sm" onclick="stepSetpoint('${k}',5)"${off}>+</button></div>`;};
+  const wv=setpointOf(roomName,'window_switch'),ww=pendingSet[roomName+'|window_switch']?' <small title="Envoyee, en attente de confirmation du radiateur">⏳</small>':'';
+  const win=`<div><span>Detection fenetre</span><button class="btn btn-sm" onclick="toggleWindow()"${off}>${wv===1?'Activee':wv===0?'Desactivee':'--'}</button>${ww}</div>`;
   const fl=`<div><span>Etage</span><button class="btn btn-sm" onclick="stepFloor(-1)">&minus;</button><b>${floorName(floorOf(roomName))}</b><button class="btn btn-sm" onclick="stepFloor(1)">+</button></div>`;
   const pr=PROPS.map(([k,label,u])=>`<div><span>${label}</span><button class="btn btn-sm" onclick="stepProp('${k}',-1)">&minus;</button><b>${propOf(roomName,k)}${u?' '+u:''}</b><button class="btn btn-sm" onclick="stepProp('${k}',1)">+</button></div>`);
   const R=a=>`<div class="rs-row">${a.join('')}</div>`;
-  document.getElementById('room-set').innerHTML=R([row('cft_temp','Confort'),row('eco_temp','Eco')])+R([pr[5]])+R([fl])+R(pr.slice(0,3))+R(pr.slice(3,5))+(off?'<div><span>Actualisez pour modifier les consignes</span></div>':'');
+  document.getElementById('room-set').innerHTML=R([row('cft_temp','Confort'),row('eco_temp','Eco')])+R([win])+R([pr[5]])+R([fl])+R(pr.slice(0,3))+R(pr.slice(3,5))+(off?'<div><span>Actualisez pour modifier les consignes</span></div>':'');
 }
 async function stepSetpoint(k,delta){
   const name=roomName,a=lastSnapshot[name],d=devices.find(x=>x.name===name);if(!a||!d)return;
@@ -658,6 +660,16 @@ async function stepSetpoint(k,delta){
   let ok=false;try{ok=await sendAttr(d.did,{[k]:v});}catch(e){}
   if(ok){pendingSet[name+'|'+k]={v,until:Date.now()+180000};setStatus(`✓ ${esc(name)} : consigne ${k==='cft_temp'?'Confort':'Eco'} ${(v/10).toFixed(1)} °C envoyee`,'ok');retryRefresh(6);}
   else setStatus('✗ Erreur envoi consigne a '+esc(name),'error');
+  if(roomName===name)renderSetpoints();
+}
+async function toggleWindow(){
+  const name=roomName,a=lastSnapshot[name],d=devices.find(x=>x.name===name);if(!a||!d)return;
+  const v=setpointOf(name,'window_switch')===1?0:1;
+  document.querySelectorAll('#room-set button').forEach(b=>b.disabled=true);
+  setStatus(`<span class="spinner"></span>Detection fenetre ${esc(name)} → ${v?'activee':'desactivee'}...`,'');
+  let ok=false;try{ok=await sendAttr(d.did,{window_switch:v});}catch(e){}
+  if(ok){pendingSet[name+'|window_switch']={v,until:Date.now()+180000};setStatus(`✓ ${esc(name)} : detection fenetre ${v?'activee':'desactivee'}`,'ok');retryRefresh(6);}
+  else setStatus('✗ Erreur envoi detection fenetre a '+esc(name),'error');
   if(roomName===name)renderSetpoints();
 }
 // Periodes de chauffe : un releve "en chauffe" vaut jusqu'au suivant, sauf trou de collecte (5 min par defaut)
